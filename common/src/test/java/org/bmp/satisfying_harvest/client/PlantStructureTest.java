@@ -20,6 +20,59 @@ import static org.junit.jupiter.api.Assertions.*;
 class PlantStructureTest {
     @BeforeAll static void bootstrap() { SharedConstants.tryDetectVersion(); Bootstrap.bootStrap(); }
 
+    @Test void plantParticlesUseTopBlockFromEitherHalfAndFromTallerColumns() {
+        Scene scene = new Scene();
+        BlockPos base = new BlockPos(2, 30, 2);
+        var lower = Blocks.PITCHER_CROP.defaultBlockState().setValue(BlockStateProperties.AGE_4, 4);
+        var upper = lower.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER);
+        scene.states.put(base, lower); scene.states.put(base.above(), upper);
+        assertEquals(base.above(), PlantStructure.particleOrigin(scene, base, lower, 1));
+        assertEquals(base.above(), PlantStructure.particleOrigin(scene, base.above(), upper, 1));
+        var cane = Blocks.SUGAR_CANE.defaultBlockState();
+        for (int i = 0; i < 3; i++) scene.states.put(base.above(i), cane);
+        for (int i = 0; i < 3; i++)
+            assertEquals(base.above(2), PlantStructure.particleOrigin(scene, base.above(i), cane, 1));
+        scene.states.clear(); scene.states.put(base, Blocks.WHEAT.defaultBlockState());
+        assertEquals(base, PlantStructure.particleOrigin(scene, base, Blocks.WHEAT.defaultBlockState(), 1));
+    }
+
+    @Test void sourceHeightSurvivesEitherPacketOrderAndUpperRemoval() {
+        BlockPos base = new BlockPos(2, 30, 2);
+        var lower = Blocks.PITCHER_CROP.defaultBlockState().setValue(BlockStateProperties.AGE_4, 4);
+        var upper = lower.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER);
+        var young = Blocks.PITCHER_CROP.defaultBlockState();
+        for (boolean upperFirst : new boolean[]{false, true}) {
+            Scene scene = new Scene();
+            scene.states.put(base, lower); scene.states.put(base.above(), upper);
+            Map<BlockPos, BlockState> previous = new HashMap<>();
+            BlockPos first = upperFirst ? base.above() : base;
+            BlockState firstBefore = scene.getBlockState(first);
+            var initial = PlantStructure.before(scene, first, firstBefore, scene::getBlockState);
+            assertEquals(base, initial.root());
+            assertEquals(2, initial.height());
+            previous.put(first, firstBefore);
+            scene.states.put(first, upperFirst ? Blocks.AIR.defaultBlockState() : young);
+            BlockPos second = upperFirst ? base : base.above();
+            var remaining = PlantStructure.before(scene, second, scene.getBlockState(second),
+                    p -> previous.getOrDefault(p, scene.getBlockState(p)));
+            assertEquals(base, remaining.root());
+            assertEquals(2, remaining.height());
+            scene.states.put(base, young); scene.states.remove(base.above());
+            assertEquals(base.above(), PlantStructure.particleOrigin(scene, base, lower, 2));
+            assertEquals(base, PlantStructure.particleOrigin(scene, base, young, 1));
+            scene.states.clear();
+            assertEquals(base.above(), PlantStructure.particleOrigin(scene, base, lower, 2));
+        }
+    }
+
+    @Test void rememberedParticleHeightRemainsBounded() {
+        Scene scene = new Scene();
+        BlockPos base = new BlockPos(2, 30, 2);
+        assertEquals(base.above(PlantStructure.MAX_HEIGHT - 1), PlantStructure.particleOrigin(scene, base,
+                Blocks.WHEAT.defaultBlockState(), Integer.MAX_VALUE));
+        assertEquals(base, PlantStructure.particleOrigin(scene, base, Blocks.WHEAT.defaultBlockState(), -1));
+    }
+
     @Test void distinctDynamicBlockPartsShareRootButWallPodsAndFruitsStaySeparate() {
         Scene scene = new Scene();
         BlockPos base = new BlockPos(2, 20, 2);

@@ -19,6 +19,21 @@ class HarvestTrackerTest {
     private BlockState young() { return Blocks.WHEAT.defaultBlockState(); }
     private BlockState air() { return Blocks.AIR.defaultBlockState(); }
 
+    @Test void removalRetainsOriginalHeightForDelayedReplantAndExpiry() {
+        HarvestTracker tracker = new HarvestTracker();
+        tracker.use(POS, mature(), 0);
+        tracker.change(POS, mature(), air(), 1, 2);
+        tracker.change(POS, air(), air(), 2, 1);
+        var replanted = tracker.change(POS, air(), young(), 4, 1);
+        assertEquals(EffectType.RIGHT_CLICK_HARVEST, replanted.type());
+        assertEquals(2, replanted.height());
+        tracker.clear(); tracker.use(POS, mature(), 10);
+        tracker.change(POS, mature(), air(), 11, 3);
+        var expired = tracker.tick(19).getFirst();
+        assertEquals(EffectType.HARVESTING, expired.type());
+        assertEquals(3, expired.height());
+    }
+
     @Test void inputAloneAndYoungCropsNeverConfirmHarvest() {
         HarvestTracker tracker = new HarvestTracker();
         tracker.use(POS, mature(), 0);

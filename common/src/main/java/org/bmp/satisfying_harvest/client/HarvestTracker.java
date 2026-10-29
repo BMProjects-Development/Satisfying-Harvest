@@ -14,8 +14,8 @@ public final class HarvestTracker {
     private final Map<BlockPos, Long> uses = new LinkedHashMap<>();
     private final Map<BlockPos, Removal> removals = new LinkedHashMap<>();
     private final Map<BlockPos, Long> completed = new LinkedHashMap<>();
-    private record Removal(BlockState state, long tick) {}
-    public record Result(BlockPos pos, BlockState texture, EffectType type) {}
+    private record Removal(BlockState state, long tick, int height) {}
+    public record Result(BlockPos pos, BlockState texture, EffectType type, int height) {}
 
     public void use(BlockPos pos, BlockState state, long now) {
         if (!CropTraits.isMature(state)) return;
@@ -26,23 +26,31 @@ public final class HarvestTracker {
 
     /** A null result means the transition belongs to planting/growth or normal destruction. */
     public Result change(BlockPos pos, BlockState before, BlockState after, long now) {
+        return change(pos, before, after, now, 1);
+    }
+    public Result change(BlockPos pos, BlockState before, BlockState after, long now, int height) {
+        height = Math.clamp(height, 1, PlantStructure.MAX_HEIGHT);
         Long done = completed.get(pos);
         if (done != null && now - done < 8 && (CropTraits.harvested(before, after) || before.isAir()))
-            return new Result(pos, before, null);
+            return new Result(pos, before, null, height);
         Removal pending = removals.remove(pos);
         BlockState source = pending != null && now - pending.tick <= REPLANT_TICKS ? pending.state : before;
+        if (pending != null) {
+            height = Math.max(height, pending.height);
+            pending = new Removal(pending.state, pending.tick, height);
+        }
         if (CropTraits.replanted(source, after)) {
             if (completed.size() < LIMIT) completed.put(pos.immutable(), now);
-            return new Result(pos, source, EffectType.RIGHT_CLICK_HARVEST);
+            return new Result(pos, source, EffectType.RIGHT_CLICK_HARVEST, height);
         }
         if (pending != null) {
             // Repeated air packets retain the original deadline; a different block cancels it.
-            if (after.isAir()) { removals.put(pos.immutable(), pending); return new Result(pos, source, null); }
-            return new Result(pos, source, EffectType.HARVESTING);
+            if (after.isAir()) { removals.put(pos.immutable(), pending); return new Result(pos, source, null, height); }
+            return new Result(pos, source, EffectType.HARVESTING, height);
         }
         if (after.isAir() && CropTraits.isMature(before) && nearbyUse(pos, now) && removals.size() < LIMIT) {
-            removals.put(pos.immutable(), new Removal(before, now));
-            return new Result(pos, before, null);
+            removals.put(pos.immutable(), new Removal(before, now, height));
+            return new Result(pos, before, null, height);
         }
         return null;
     }
@@ -57,7 +65,7 @@ public final class HarvestTracker {
         List<Result> expired = new ArrayList<>();
         removals.entrySet().removeIf(e -> {
             if (now - e.getValue().tick < REPLANT_TICKS) return false;
-            expired.add(new Result(e.getKey(), e.getValue().state, EffectType.HARVESTING));
+            expired.add(new Result(e.getKey(), e.getValue().state, EffectType.HARVESTING, e.getValue().height));
             return true;
         });
         return expired;

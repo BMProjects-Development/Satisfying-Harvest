@@ -91,7 +91,9 @@ Modded crops are discovered through plant classes, growth properties and crop ta
 including custom ages, enum stages and boolean fruit flags. Two-block pitcher crops
 and contiguous vertical plant parts share one root. Melon and pumpkin fruits stay still;
 ordinary and attached stems sway and receive motion/particles when fruit appears
-or is harvested. Cocoa retains event motion without wind bending.
+or is harvested. Wind, growth, bone-meal and harvest particles originate in the
+top block of tall plants; planting dust stays at soil level. Cocoa retains event
+motion without wind bending.
 
 Right-click harvesting animates the young crop immediately; the mature model never
 returns. Unusual state-free growth, disconnected plant parts and special renderers

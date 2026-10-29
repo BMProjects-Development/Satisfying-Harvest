@@ -63,6 +63,16 @@ halves always start a new root. Cocoa pods and solid fruits never join a column.
 Cocoa keeps event scaling but no wind bending. Melon and pumpkin fruits stay in
 terrain; attached and unattached stems receive motion and fragments.
 
+## Particle placement
+
+Plant emissions use the top block found from the shared root and bounded height.
+Wind, growth and bone meal resolve the current structure. Harvest updates retain a
+snapshot of the original root and height before block changes, including pending
+upper/lower updates in the same tick. The removal tracker and scheduled bursts
+carry the saved height through delayed replanting or destruction expiry, so a
+removed upper model does not lower its particles. Occlusion targets the actual
+emission block. Planting dust/chips remain at the soil surface.
+
 ## Bounds and lifecycle
 
 - Ownership covers a 3 x 3 x 3 section window with a distance margin. At most 128

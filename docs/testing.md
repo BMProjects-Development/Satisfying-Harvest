@@ -1,3 +1,39 @@
+# Tall crop particle placement validation
+
+Date: 29 October 2026.
+
+Wind, growth, bone-meal and harvest emissions now use the top block of the whole
+plant. Harvest updates snapshot the original root and height before either half
+changes; queued bursts and split removal/replant tracking retain that height.
+Soil dust/chips remain at the supporting surface. Existing single-block vertical
+offsets and shared particle budgets are preserved.
+
+Four additional regression tests cover origins from either pitcher half and from
+three-block columns, original root/height through either update order, bounded
+remembered heights, and delayed replant/expiry. The common suite now has 40 tests.
+
+A local game probe checks the actual bounding-box Y of particles added to the
+engine. On a two-block pitcher crop, all observed wind/growth/bone-meal/harvest
+particles must start inside its original upper block, including after that block
+is removed. Single-block crop emissions remain within their own block, and
+planting emissions stay at soil level. Full two-block removal must produce one
+harvest burst at the original canopy.
+
+| Loader | Renderer | Result |
+| --- | --- | --- |
+| Fabric | Sodium 0.6.13 + Iris 1.8.8, shaders disabled | Pass |
+| NeoForge | Standard renderer | Pass |
+
+Each run checked 49 actual pitcher particles inside the original upper block:
+24 cut fragments, 14 destruction fragments, six bone-meal particles, three growth
+fragments and two wind particles from different input halves. Both also checked
+29 ground-level planting particles and the original single-block crop height.
+Sampled screenshots show elevated fragments after complete pitcher removal and
+green particles in its upper foliage. Vanilla bone-meal particles remain vanilla.
+The first probe counted only root-position wind calls; its accounting was corrected
+to include upper-half calls before both final passing runs.
+
+---
 # Crop compatibility and mature-flash regression validation
 
 Date: 29 October 2026. Minecraft 1.21.1, JDK 21.

@@ -28,14 +28,14 @@ public final class HarvestClient {
     private static final Map<BlockPos, Long> GREW = new LinkedHashMap<>();
     private static final HarvestTracker HARVESTS = new HarvestTracker();
     private static final Map<BlockPos, Scheduled> SCHEDULED = new LinkedHashMap<>();
-    private record Scheduled(BlockState texture, EffectType type, long tick, int density) {}
+    private record Scheduled(BlockState texture, EffectType type, long tick, int density, int height) {}
     private static int eventDensity = 1;
     private static HarvestConfig config = new HarvestConfig();
     private static Path configPath;
     private static ClientLevel activeLevel;
     private static EffectBudget budget = new EffectBudget();
     private static long clock;
-    private record Change(BlockState before, BlockState after, long tick) {}
+    private record Change(BlockState before, BlockState after, long tick, PlantStructure.Extent source) {}
     private HarvestClient() {}
     public static void init(Path directory) {
         configPath = directory.resolve(Constants.MOD_ID + ".properties");
@@ -67,7 +67,21 @@ public final class HarvestClient {
         ensureLevel(level);
         if (OBSERVED.size() >= MAX_PENDING && !OBSERVED.containsKey(pos)) return;
         Change previous = OBSERVED.get(pos);
-        OBSERVED.put(pos.immutable(), new Change(previous == null ? before : previous.before, after, clock));
+        PlantStructure.Extent source = sourceExtent(level, pos, before);
+        OBSERVED.put(pos.immutable(), new Change(previous == null ? before : previous.before, after, clock,
+                mergeSource(previous, source)));
+    }
+    private static PlantStructure.Extent mergeSource(Change previous, PlantStructure.Extent source) {
+        return previous == null ? source : new PlantStructure.Extent(previous.source.root(),
+                Math.max(source.height(), previous.source.height()));
+    }
+    private static PlantStructure.Extent sourceExtent(ClientLevel level, BlockPos pos, BlockState before) {
+        if (!CropTraits.isPlant(before)) return new PlantStructure.Extent(pos.immutable(), 1);
+        return PlantStructure.before(level, pos, before, p -> {
+            Change change = CHANGES.get(p);
+            if (change == null) change = OBSERVED.get(p);
+            return change == null ? level.getBlockState(p) : change.before;
+        });
     }
     private static boolean relevant(ClientLevel level, BlockPos pos, BlockState before, BlockState after) {
         return CropTraits.isPlant(before) || CropTraits.isPlant(after) || after.getBlock() instanceof FarmBlock
@@ -81,7 +95,9 @@ public final class HarvestClient {
         BlockState before = observed == null ? level.getBlockState(pos) : observed.before;
         if (before == after || !relevant(level, pos, before, after) || CHANGES.size() >= MAX_PENDING && !CHANGES.containsKey(pos)) return;
         Change previous = CHANGES.get(pos);
-        CHANGES.put(pos.immutable(), new Change(previous == null ? before : previous.before, after, clock));
+        PlantStructure.Extent source = mergeSource(observed, sourceExtent(level, pos, before));
+        CHANGES.put(pos.immutable(), new Change(previous == null ? before : previous.before, after, clock,
+                mergeSource(previous, source)));
     }
     public static void verified(BlockPos pos) { OBSERVED.remove(pos); }
     public static void useCrop(ClientLevel level, BlockPos pos) {
@@ -136,7 +152,8 @@ public final class HarvestClient {
             BlockState after = entry.getValue().after;
             if (before == after || !minecraft.level.hasChunkAt(changedPos)) continue;
             BlockState plant = CropTraits.isPlant(before) ? before : after;
-            BlockPos pos = PlantStructure.root(minecraft.level, changedPos, plant);
+            BlockPos pos = CropTraits.isPlant(before) ? entry.getValue().source.root()
+                    : PlantStructure.root(minecraft.level, changedPos, plant);
             // Both halves often arrive together; let the base transition own the event.
             if (!pos.equals(changedPos) && CHANGES.containsKey(pos)) continue;
             before = CropTraits.lowerHalf(before);
@@ -152,20 +169,21 @@ public final class HarvestClient {
                 fruitNeighbours(minecraft.level, changedPos, fruitHarvest || after.isAir());
             if (!pos.equals(changedPos) && after.isAir() && config.harvesting)
                 PlantAnimations.start(pos, EffectType.HARVESTING, clock);
-            HarvestTracker.Result harvest = HARVESTS.change(pos, before, after, clock);
+            int height = entry.getValue().source.height();
+            HarvestTracker.Result harvest = HARVESTS.change(pos, before, after, clock, height);
             if (harvest != null) {
                 if (harvest.type() == EffectType.RIGHT_CLICK_HARVEST && config.harvesting) {
                     long start = clock + (CHANGES.size() > 4 ? phase++ % 3 : 0);
                     PlantAnimations.harvest(pos, start);
                     if (config.rightClickHarvestParticles && SCHEDULED.size() < MAX_PENDING)
-                        SCHEDULED.put(pos, new Scheduled(harvest.texture(), harvest.type(), start + 2, eventDensity));
+                        SCHEDULED.put(pos, new Scheduled(harvest.texture(), harvest.type(), start + 2, eventDensity, harvest.height()));
                 } else if (harvest.type() == EffectType.HARVESTING && config.harvesting && config.harvestAnimation)
-                    emit(minecraft.level, pos, harvest.texture(), EffectType.HARVESTING);
+                    emit(minecraft.level, pos, harvest.texture(), EffectType.HARVESTING, harvest.height());
                 continue;
             }
             if (config.harvesting && CropTraits.harvested(before, after)) {
                 if (pos.equals(changedPos)) PlantAnimations.remove(pos);
-                if (config.harvestAnimation) emit(minecraft.level, pos, before, EffectType.HARVESTING);
+                if (config.harvestAnimation) emit(minecraft.level, pos, before, EffectType.HARVESTING, height);
             } else if (config.tilling && after.getBlock() instanceof FarmBlock && !(before.getBlock() instanceof FarmBlock)) {
                 emit(minecraft.level, pos, before, EffectType.TILLING);
             } else if (config.planting && (before.isAir() || before.canBeReplaced()) && CropTraits.isPlant(after)
@@ -180,13 +198,13 @@ public final class HarvestClient {
                 PlantAnimations.start(pos, type, type == EffectType.GROWTH ? clock + 4 : clock);
                 if (type == EffectType.BONE_MEAL) emit(minecraft.level, pos, after, type);
                 else if (config.growth && SCHEDULED.size() < MAX_PENDING)
-                    SCHEDULED.put(pos, new Scheduled(after, type, clock + 4, eventDensity));
+                    SCHEDULED.put(pos, new Scheduled(after, type, clock + 4, eventDensity, 1));
             }
         }
         CHANGES.clear();
         for (HarvestTracker.Result expired : HARVESTS.tick(clock)) {
             if (config.harvesting && config.harvestAnimation)
-                emit(minecraft.level, expired.pos(), expired.texture(), EffectType.HARVESTING);
+                emit(minecraft.level, expired.pos(), expired.texture(), EffectType.HARVESTING, expired.height());
         }
         SCHEDULED.entrySet().removeIf(entry -> {
             Scheduled scheduled = entry.getValue();
@@ -197,7 +215,7 @@ public final class HarvestClient {
                     : config.harvesting && config.rightClickHarvestParticles
                     && CropTraits.replanted(scheduled.texture, minecraft.level.getBlockState(entry.getKey())))) {
                 eventDensity = scheduled.density;
-                emit(minecraft.level, entry.getKey(), scheduled.texture, scheduled.type);
+                emit(minecraft.level, entry.getKey(), scheduled.texture, scheduled.type, scheduled.height);
             }
             return true;
         });
@@ -228,6 +246,9 @@ public final class HarvestClient {
         }
     }
     private static void emit(ClientLevel level, BlockPos pos, BlockState texture, EffectType type) {
+        emit(level, pos, texture, type, 1);
+    }
+    private static void emit(ClientLevel level, BlockPos pos, BlockState texture, EffectType type, int height) {
         if (!accepts(level, pos) || config.particleIntensity <= 0) return;
         if (type == EffectType.PLANTING && !config.plantingDustParticles && !config.plantingDirtParticles) return;
         int requested = switch (type) {
@@ -255,7 +276,9 @@ public final class HarvestClient {
         if (requested <= 0) return;
         int count = budget.claim(clock, pos.asLong(), type, requested, config.intensity, config.maxActiveEffects);
         // Bound occlusion queries by the same burst budget as particle creation.
-        if (count > 0 && visible(level, pos)) HarvestParticles.spawn(level, pos, texture, type, count);
+        BlockPos origin = type == EffectType.PLANTING || type == EffectType.TILLING ? pos
+                : PlantStructure.particleOrigin(level, pos, texture, height);
+        if (count > 0 && visible(level, origin)) HarvestParticles.spawn(level, pos, texture, type, count, origin);
     }
     private static boolean visible(ClientLevel level, BlockPos pos) {
         Minecraft mc = Minecraft.getInstance();

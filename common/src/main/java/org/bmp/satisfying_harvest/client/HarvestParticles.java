@@ -93,7 +93,7 @@ public final class HarvestParticles {
         var shape = level.getBlockState(plant.below()).getCollisionShape(level, plant.below());
         return plant.getY() - 1 + (shape.isEmpty() ? 1 : shape.max(Direction.Axis.Y));
     }
-    public static void spawn(ClientLevel level, BlockPos pos, BlockState texture, EffectType type, int count) {
+    public static void spawn(ClientLevel level, BlockPos pos, BlockState texture, EffectType type, int count, BlockPos origin) {
         var c = HarvestClient.config();
         count = Math.min(count, Math.max(0, c.maxActiveParticles - ACTIVE.size()));
         RandomSource random = level.random;
@@ -105,8 +105,8 @@ public final class HarvestParticles {
         for (int i = 0; i < count; i++) {
             double angle = Math.PI * 2 * (i + random.nextDouble() * 0.5) / Math.max(1, count);
             double radius = 0.06 + random.nextDouble() * 0.17;
-            double x = pos.getX() + 0.5 + Math.cos(angle) * radius;
-            double z = pos.getZ() + 0.5 + Math.sin(angle) * radius;
+            double x = origin.getX() + 0.5 + Math.cos(angle) * radius;
+            double z = origin.getZ() + 0.5 + Math.sin(angle) * radius;
             if (i < dustCount) {
                 int color = texture.getMapColor(level, pos.below()).col;
                 Vector3f tint = new Vector3f(((color >> 16) & 255) / 255F, ((color >> 8) & 255) / 255F, (color & 255) / 255F);
@@ -125,7 +125,7 @@ public final class HarvestParticles {
             if (type == EffectType.BONE_MEAL) {
                 // Preserve the existing bone-meal response and vanilla green sprite.
                 Particle p = Minecraft.getInstance().particleEngine.createParticle(ParticleTypes.HAPPY_VILLAGER,
-                        x, pos.getY() + 0.15 + 0.5 * i / Math.max(1, count), z, 0, 0, 0);
+                        x, origin.getY() + 0.15 + 0.5 * i / Math.max(1, count), z, 0, 0, 0);
                 if (p != null) {
                     p.setParticleSpeed(Math.cos(angle) * 0.025, 0.035, Math.sin(angle) * 0.025);
                     p.setLifetime(8 + random.nextInt(3)); p.scale(0.6F * (float) c.particleSizeMultiplier);
@@ -137,9 +137,9 @@ public final class HarvestParticles {
             boolean cut = type == EffectType.RIGHT_CLICK_HARVEST;
             boolean harvest = type == EffectType.HARVESTING || cut;
             boolean growth = type == EffectType.GROWTH;
-            double y = wind ? pos.getY() + 0.65 + random.nextDouble() * 0.25
-                    : harvest ? pos.getY() + 0.28 + random.nextDouble() * 0.30
-                    : growth ? pos.getY() + 0.16 + random.nextDouble() * 0.35
+            double y = wind ? origin.getY() + 0.65 + random.nextDouble() * 0.25
+                    : harvest ? origin.getY() + 0.28 + random.nextDouble() * 0.30
+                    : growth ? origin.getY() + 0.16 + random.nextDouble() * 0.35
                     : surface + 0.065;
             float size = wind || growth ? 0.04F + random.nextFloat() * 0.025F
                     : harvest && i % 4 == 0 ? 0.09F + random.nextFloat() * 0.025F
