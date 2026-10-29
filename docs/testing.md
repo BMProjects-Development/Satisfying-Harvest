@@ -1,3 +1,60 @@
+# Crop compatibility and mature-flash regression validation
+
+Date: 29 October 2026. Minecraft 1.21.1, JDK 21.
+
+The current pass covers immediate young-model rendering after harvesting,
+automatic crop discovery, shared roots and fruit/stem feedback. Older validation
+records are retained below as history; their explicit-only crop and static-pitcher
+limitations describe earlier implementations.
+
+## Automated checks
+
+The common suite contains 36 tests, including synthetic modded blocks with their
+own age/harvest threshold, enum growth stages and boolean fruit flags. It checks
+partial-stage resets and duplicate suppression, tag changes without stale cached
+decisions, explicit adapter precedence, root queries across section boundaries,
+contiguous different-block parts, excluded fruit/wall pods, sixteen-block query
+bounds, and live model selection throughout a delayed harvest/rebuild interval.
+Earlier configuration, packet tracking, animation and budget tests remain enabled.
+
+Synthetic modded block fixtures run in the vanilla test harness, not a specific
+crop mod. They do not establish compatibility with every real mod's renderer.
+
+## In-game regression scenario
+
+Fresh flat worlds and ignored test instrumentation exercise real uploaded model
+batches and every call that resolves a live model. The scene contains mature wheat,
+both pitcher halves, three sugar-cane blocks, melon/pumpkin fruits and attached
+stems. It checks one burst per two-block reset/growth, immediate young rendering,
+fruit attachment/detachment, surviving stem motion, actual harvesting input and
+Minimal particles. Drawn model states must equal the current world state on every
+instrumented draw; stale mature geometry fails the scenario.
+
+Completed passing runs:
+
+| Loader | Optional mods | Result |
+| --- | --- | --- |
+| Fabric | Harvest with Ease 9.4.0 and its libraries | Pass, including real right-click harvest |
+| Fabric | Actually Harvest 1.1.7.6, Sodium 0.6.13, Iris 1.8.8, shaders disabled | Pass, including real right-click harvest |
+| NeoForge | None | Pass; use alone produces no harvest response |
+| NeoForge | Sodium 0.6.13, Iris 1.8.12, shaders disabled | Pass; use alone produces no harvest response |
+
+Each run checked approximately 14,900 live model resolutions. All four passed
+pitcher growth/reset coalescing, young-state selection, attached-stem rendering,
+stem motion after fruit removal, fruit appearance feedback and Minimal particles.
+
+Screenshots are inspected for coherent tall geometry, visible stems and static
+fruit; these sampled frames complement the per-draw state assertions. The first
+Fabric run stopped at a test click outside interaction reach; the fixture was
+corrected to move into reach before the click and rerun.
+
+Custom shader packs, arbitrary crop-mod models, disconnected structures and large
+farm frame-time distributions remain unverified. No measured 99% coverage or new
+performance claim is made. Test helpers, optional mods and worlds are excluded
+from the clean release build.
+
+---
+
 # Right-click harvest and particle validation
 
 Date: 29 October 2026. Minecraft 1.21.1, JDK 21.

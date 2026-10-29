@@ -11,6 +11,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class AnimationCapacityTest {
     @BeforeAll static void bootstrap() { SharedConstants.tryDetectVersion(); Bootstrap.bootStrap(); }
 
+    @Test void uploadedMatureBatchImmediatelyDrawsYoungStateThroughoutHarvestAndMeshDelay() {
+        var mature = Blocks.WHEAT.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE, 7);
+        var young = Blocks.WHEAT.defaultBlockState();
+        var owned = new CropRenderer.Crop(BlockPos.ZERO, mature, null);
+        java.util.concurrent.atomic.AtomicInteger lookups = new java.util.concurrent.atomic.AtomicInteger();
+        try {
+            PlantAnimations.harvest(BlockPos.ZERO, 2);
+            CropRenderer.Crop previous = null;
+            for (int tick = 0; tick < 12; tick++) {
+                PlantAnimations.tick(tick);
+                var live = owned.live(young, state -> { lookups.incrementAndGet(); return null; });
+                assertEquals(young, live.state);
+                if (previous != null) assertSame(previous, live);
+                previous = live;
+            }
+            assertEquals(1, lookups.get());
+            assertNull(owned.live(Blocks.AIR.defaultBlockState(), state -> fail("Air must not load a plant model")));
+            assertNull(owned.live(Blocks.STONE.defaultBlockState(), state -> fail("Terrain must not load a plant model")));
+            assertSame(owned, owned.live(mature, state -> fail("Rejected prediction must reuse the owned model")));
+        } finally { PlantAnimations.clear(); }
+    }
+
     @Test void denseSectionsOnlyTransferBoundedKnownModels() {
         for (int count : new int[]{100, 500, 1152, 10000}) {
             CropRenderer.beginBuild(new CropRenderer.Settings(new Object(), 0, 0, 0, 24, 128, true));

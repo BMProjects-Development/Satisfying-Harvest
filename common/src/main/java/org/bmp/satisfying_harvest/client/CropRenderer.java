@@ -3,7 +3,10 @@ package org.bmp.satisfying_harvest.client;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -28,7 +31,7 @@ import org.bmp.satisfying_harvest.config.HarvestConfig;
 public final class CropRenderer {
     public record Settings(Object world, int x, int y, int z, double radius, int limit, boolean enabled) {}
     public record Batch(Settings settings, List<Crop> crops) {}
-    private record Section(Object owner, Batch batch, AABB bounds) {}
+    private record Section(Object owner, Batch batch, AABB bounds, Set<Long> positions) {}
     private static final Map<Long, Section> SECTIONS = new ConcurrentHashMap<>();
     private static final ThreadLocal<Collector> BUILD = new ThreadLocal<>();
     private static volatile Settings settings = new Settings(null, 0, 0, 0, 24, 128, false);
@@ -47,9 +50,20 @@ public final class CropRenderer {
         private List<BakedQuad> quads;
         private int light;
         private long lightTick = Long.MIN_VALUE;
-        private Crop cutModel;
+        private Crop replacement;
+        private BlockPos root;
+        private int height = 1;
+        private boolean complete;
+        private long structureTick = Long.MIN_VALUE;
         Crop(BlockPos position, BlockState state, BakedModel model) {
             this.position = position.immutable(); this.state = state; this.model = model;
+        }
+        Crop live(BlockState current, Function<BlockState, BakedModel> models) {
+            if (!CropTraits.dynamic(current)) return null;
+            if (current == state) return this;
+            if (replacement == null || replacement.state != current)
+                replacement = new Crop(position, current, models.apply(current));
+            return replacement;
         }
         List<BakedQuad> quads() {
             if (quads == null) {
@@ -88,7 +102,7 @@ public final class CropRenderer {
     public static boolean capture(BlockState state, BlockPos position, BakedModel model) {
         Collector collector = BUILD.get();
         if (collector == null || !collector.settings.enabled || collector.crops.size() >= collector.settings.limit
-                || !CropTraits.dynamic(state)) return false;
+                || !CropTraits.dynamic(state) || model != null && model.isCustomRenderer()) return false;
         Settings s = collector.settings;
         if (Math.abs(SectionPos.blockToSectionCoord(position.getX()) - s.x) > 1
                 || Math.abs(SectionPos.blockToSectionCoord(position.getY()) - s.y) > 1
@@ -105,7 +119,8 @@ public final class CropRenderer {
         long key = SectionPos.asLong(origin);
         if (batch == null || batch.crops.isEmpty()) { remove(owner, origin); return; }
         if (batch.settings.world != settings.world || settings.world == null) return;
-        SECTIONS.put(key, new Section(owner, batch, new AABB(origin).expandTowards(15, 15, 15).inflate(0.3)));
+        SECTIONS.put(key, new Section(owner, batch, new AABB(origin).expandTowards(15, 15, 15).inflate(3.3),
+                batch.crops.stream().map(crop -> crop.position.asLong()).collect(Collectors.toUnmodifiableSet())));
     }
     public static void remove(Object owner, BlockPos origin) {
         SECTIONS.computeIfPresent(SectionPos.asLong(origin), (key, section) -> section.owner == owner ? null : section);
@@ -116,6 +131,14 @@ public final class CropRenderer {
     }
     public static int managedCropCount() {
         return SECTIONS.values().stream().mapToInt(section -> section.batch.crops.size()).sum();
+    }
+    private static boolean ownsPlant(BlockPos root, int height) {
+        for (int i = 0; i < height; i++) {
+            BlockPos pos = root.above(i);
+            Section section = SECTIONS.get(SectionPos.asLong(pos));
+            if (section == null || !section.positions.contains(pos.asLong())) return false;
+        }
+        return true;
     }
     public static void tick(Minecraft minecraft) {
         if (minecraft.level == null || minecraft.player == null) return;
@@ -164,32 +187,39 @@ public final class CropRenderer {
         HarvestConfig c = HarvestClient.config();
         double time = (HarvestClient.clock() + partialTick) / 20.0;
         VertexConsumer consumer = buffers.getBuffer(Sheets.cutoutBlockSheet());
+        Function<BlockState, BakedModel> models = minecraft.getBlockRenderer()::getBlockModel;
         for (Section section : SECTIONS.values()) {
             if (!frustum.isVisible(section.bounds) || !level.hasChunkAt(BlockPos.containing(section.bounds.minX, section.bounds.minY, section.bounds.minZ))) continue;
             for (Crop crop : section.batch.crops) {
                 BlockPos pos = crop.position;
                 BlockState current = level.getBlockState(pos);
-                BlockState visual = PlantAnimations.visualState(pos.asLong(), current, HarvestClient.clock() + partialTick);
-                if (current != crop.state && visual != crop.state) continue;
-                Crop drawn = crop;
-                if (visual != crop.state) {
-                    if (crop.cutModel == null || crop.cutModel.state != visual)
-                        crop.cutModel = new Crop(pos, visual, minecraft.getBlockRenderer().getBlockModel(visual));
-                    drawn = crop.cutModel;
+                // Ownership belongs to the uploaded mesh position. Draw its live state even
+                // while a replacement mesh is pending; never resurrect the harvested model.
+                Crop drawn = crop.live(current, models);
+                if (drawn == null) continue;
+                if (drawn.model.isCustomRenderer()) continue;
+                if (drawn.structureTick != HarvestClient.clock()) {
+                    drawn.root = PlantStructure.root(level, pos, current);
+                    drawn.height = PlantStructure.height(level, drawn.root, current);
+                    // Capacity limits and independent section uploads must never split
+                    // a moving lower half from an upper half still in static terrain.
+                    drawn.complete = ownsPlant(drawn.root, drawn.height);
+                    drawn.structureTick = HarvestClient.clock();
                 }
-                double distance = pos.distToCenterSqr(eye);
-                boolean nearby = distance <= c.animationDistance * c.animationDistance;
-                double wind = nearby && c.enabled && c.matureCropSway && CropTraits.sways(crop.state)
-                        ? AnimationMath.wind(time, pos.getX(), pos.getZ(), c.windStrength, c.windSpeed) : 0;
-                double scale = nearby ? PlantAnimations.scale(pos.asLong(), HarvestClient.clock() + partialTick) : 1;
-                double settle = nearby ? PlantAnimations.sway(pos.asLong(), HarvestClient.clock() + partialTick) : 0;
+                BlockPos root = drawn.root;
+                BlockState baseState = root.equals(pos) ? current : level.getBlockState(root);
+                boolean nearby = drawn.complete && root.distToCenterSqr(eye) <= c.animationDistance * c.animationDistance;
+                double wind = nearby && c.enabled && c.matureCropSway && CropTraits.sways(baseState)
+                        ? AnimationMath.wind(time, root.getX(), root.getZ(), c.windStrength, c.windSpeed) : 0;
+                double scale = nearby ? PlantAnimations.scale(root.asLong(), HarvestClient.clock() + partialTick) : 1;
+                double settle = nearby ? PlantAnimations.sway(root.asLong(), HarvestClient.clock() + partialTick) : 0;
                 if (crop.lightTick != HarvestClient.clock()) {
-                    crop.light = LevelRenderer.getLightColor(level, crop.state, pos);
+                    crop.light = LevelRenderer.getLightColor(level, current, pos);
                     crop.lightTick = HarvestClient.clock();
                 }
-                Vec3 offset = crop.state.getOffset(level, pos);
+                Vec3 offset = current.getOffset(level, pos);
                 for (BakedQuad quad : drawn.quads()) {
-                    int tint = quad.isTinted() ? minecraft.getBlockColors().getColor(visual, level, pos, quad.getTintIndex()) : 0xFFFFFF;
+                    int tint = quad.isTinted() ? minecraft.getBlockColors().getColor(current, level, pos, quad.getTintIndex()) : 0xFFFFFF;
                     int[] vertices = quad.getVertices();
                     Direction normal = quad.getDirection();
                     float shade = level.getShade(normal, quad.isShade());
@@ -198,9 +228,10 @@ public final class CropRenderer {
                         float x = Float.intBitsToFloat(vertices[base]);
                         float y = Float.intBitsToFloat(vertices[base + 1]);
                         float z = Float.intBitsToFloat(vertices[base + 2]);
-                        double bend = AnimationMath.bend(y, wind + settle);
+                        double height = pos.getY() - root.getY() + y;
+                        double bend = AnimationMath.bend(height, wind + settle) / drawn.height;
                         float px = (float) (pos.getX() + x + offset.x + bend - eye.x);
-                        float py = (float) (pos.getY() + y * scale + offset.y - eye.y);
+                        float py = (float) (root.getY() + height * scale + offset.y - eye.y);
                         float pz = (float) (pos.getZ() + z + offset.z + bend * 0.55 - eye.z);
                         // The dynamic block pass already supplies the camera matrix (also with Iris).
                         consumer.addVertex(px, py, pz)

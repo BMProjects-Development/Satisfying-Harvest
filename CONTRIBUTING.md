@@ -17,7 +17,9 @@ sources, guides and version-specific changelog in `build/release` and a ZIP.
 `common:test` checks configuration persistence and numeric bounds, vanilla crop
 maturity, animation curves, root anchoring, wind continuity, bounded geometry
 collection, event-envelope expiry, duplicate suppression and shared particle limits
-under thousands of simulated updates. Runtime mesh ownership and loader hooks must
+under thousands of simulated updates. Regression cases also cover custom crop ages,
+enum/boolean stages, tag reloads, shared tall roots and live models during harvest.
+Runtime mesh ownership and loader hooks must
 also be tested in game; successful compilation does not establish visual quality.
 The suite also checks right-click reset detection, split removal/replant packets,
 expiry, false interactions, cut curves and the new particle configuration bounds.
@@ -45,7 +47,7 @@ Run on both loaders, then with the intended supported Sodium/Iris versions:
    and switch performance mode. Look for missing/doubled models during mesh upload.
 6. Mass-harvest and rapidly fertilize; verify bounded envelopes and particle output.
 7. Check cocoa attachments, berries, stems, torchflowers and both pitcher halves.
-   Cocoa wind and dynamic pitcher geometry are intentionally excluded.
+   Cocoa wind is excluded; pitcher halves must move together without a seam.
 8. Check Minimal/Decreased particles, F8 rebinding, persistence and config reload.
 9. Change dimension, disconnect and reconnect; no old-world geometry should survive.
 10. Connect to a dedicated server without this mod, and test the intended shader
@@ -56,6 +58,13 @@ Run on both loaders, then with the intended supported Sodium/Iris versions:
 12. Inspect planting at a normal camera distance with dust/chips independently
     toggled. Test farmland and nether soil, Minimal/Decreased, particle-size changes,
     per-event caps, and a low live-particle cap under mass planting/harvesting.
+
+13. Test modded crops with custom age ranges, enum stages and fruit flags, including
+    two-block updates in either order. Inspect the young model immediately after a
+    reset, with slow chunk compilation and staggered mass harvests.
+14. Check melon/pumpkin attachment and detachment, modded stem subclasses, tall
+    columns and plants across section boundaries. Capacity limits must leave a
+    partly owned tall plant at rest. Fruits and real drops must remain unchanged.
 
 Record frame time distributions with effects on/off under the same camera, field,
 weather, settings and hardware before making performance claims. A capped FPS

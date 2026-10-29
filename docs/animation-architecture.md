@@ -1,101 +1,99 @@
 # Animation rendering and extension points
 
-The original implementation emitted particles only. It did not transform plant models;
-`growth` was off by default and the bone-meal event did not require a changed age.
+[Player guide](en.md) · [Русский](ru.md) · [Harvest detection](harvesting-compatibility.md)
+
+## Confirmed events
+
+Client block updates remember the state preceding prediction. Only
+`ClientLevel.setServerVerifiedBlockState` confirms an action and queues a response.
+Single-block and section packets share this path. Initial chunk loads do not emit
+planting effects. Bone-meal hints correlate with growth within four client ticks
+in either order; a hint without growth does nothing. Upper-half interactions and
+events resolve the same root. Coalesced base updates own two-block events.
+
+`CropTraits` caches class/property descriptors in concurrent maps, safe for chunk
+workers. `CropBlock` adapters use the actual overridden age methods and maximum;
+other plant classes use integer/enum growth or boolean readiness properties.
+Crop tag decisions remain live across data reloads; tags never cache a negative
+result. Explicit `register(Block, Adapter)` registrations take precedence.
 
 ## Geometry ownership
 
-Client block updates remember the state preceding local prediction. Only
-`ClientLevel.setServerVerifiedBlockState` confirms an action and queues its visual
-response. Single-block and section update packets share this path. Initial chunk
-loads do not generate planting effects. Bone-meal hints and actual growth correlate
-within four client ticks, in either arrival order. A hint without growth does nothing.
+The normal section compiler collects eligible baked models and omits their static
+geometry. Position and model-render hooks preserve Fabric Indigo's `renderBatched`
+interception. NeoForge has a separate hook for its compile overload. Batches travel
+with `VisibilitySet` to `CompiledSection`; `RenderSection.setCompiled` publishes
+only the batch whose buffers were uploaded. Cancelled builds cannot activate a
+second dynamic copy. Recycling removes ownership before moving a section.
 
-The normal section compiler records eligible models in a small immutable batch and
-omits their static geometry. Its position cursor and model-render decision are the
-only meshing hooks; Fabric Indigo's `renderBatched` interception remains intact.
-NeoForge has a separate compiler mixin for its five-argument compile overload.
-The batch travels with `VisibilitySet` to the completed vanilla `CompiledSection`.
-It becomes drawable only when `RenderSection.setCompiled` publishes the uploaded
-mesh. A superseded/cancelled build cannot independently activate a dynamic copy.
-Reset/recycling removes ownership before a section moves.
+Optional Sodium mixins collect batches in `BuiltSectionInfo.Builder.build` and
+publish them from `RenderSection.setInfo` with the installed mesh. There is no
+compile-time Sodium dependency. These hooks target the Sodium 0.6 implementation
+for this game version; other renderer architectures need their own integration.
 
-Sodium uses its own meshing task and model renderer. Optional mixins collect the
-same batch in `BuiltSectionInfo.Builder.build`; `RenderSection.setInfo` publishes it
-when the matching mesh is installed. There is no compile-time Sodium dependency.
-These hooks target the 0.6 implementation for Minecraft 1.21.1. Other renderer
-implementations require their own adapter and must not be assumed compatible.
+An owned position draws its current eligible block state, with cached replacement
+models during mesh rebuilds. Harvest animation never restores a mature model;
+only particle textures retain the previous state. Removed plants stop drawing
+immediately. This also avoids hiding a young crop until a new batch uploads.
+Custom-renderer models, block entities, solid occluding models and tagged static
+crops retain terrain ownership. Static fruits receive event feedback through
+nearby stems and confirmed stem attachment changes.
 
-The world renderer draws owned models through the standard dynamic cutout block sheet, after the camera matrix is installed for dynamic geometry. Vertices remain camera-relative; applying the view matrix again would hide models with Iris. Rendering uses depth testing,
-vanilla textures, tint, deterministic model variants and world light. Quads are
-cached per owned model instance. Wind bends vertices proportional to their squared
-height, keeping roots fixed. A travelling sine wave plus a quieter positional
-harmonic changes amplitude and phase between neighbours. Event envelopes scale
-height and add a brief settling bend; wind needs no per-plant animation object.
-Cocoa receives event scaling but no wind bending because its wall attachment must
-remain stable. Pitcher crops keep particle feedback but use static geometry: their
-two-block model needs a separate shared-root renderer.
+The world pass uses the dynamic cutout block sheet after the camera matrix is
+installed. Vertices remain camera-relative, including with Iris. It preserves
+textures, tint, deterministic model variants and world light. Quads are cached per
+owned model instance. Arbitrary translucent and model-data-dependent models need
+separate renderer support.
+
+## Shared plant roots
+
+`PlantStructure` follows at most sixteen contiguous vertical plant parts. Explicit lower
+halves stop root traversal; upper halves and columns resolve their base. Height,
+root and ownership completeness are cached per model per client tick. Ownership
+membership uses immutable per-section position sets.
+
+All parts use the root's animation envelope, wind phase, scale pivot and distance
+check. Vertex height is measured from that root; quadratic bending is divided by
+plant height to bound displacement on columns. Top and bottom vertices at a shared
+seam therefore use the same transform, including across section boundaries.
+Motion starts only when all parts have published dynamic ownership. A partial
+capture, section upload or capacity limit leaves the entire plant at rest.
+Separate base/top block types join when both are dynamic plants; explicit lower
+halves always start a new root. Cocoa pods and solid fruits never join a column.
+Cocoa keeps event scaling but no wind bending. Melon and pumpkin fruits stay in
+terrain; attached and unattached stems receive motion and fragments.
 
 ## Bounds and lifecycle
 
-- Ownership is restricted to a 3 x 3 x 3 section window around the player, with a
-  distance margin to avoid rebuilding on every step. At most 128 crops per section
-  transfer (64 in performance mode): 3456/1728 globally in the settled window.
-  Additional plants keep their original chunk geometry.
-- Walking across a section boundary or changing ownership-related options dirties
-  only the old/new window. Animation frames never dirty sections. Normal world
-  block updates still cause Minecraft's normal rebuilds.
-- Only owned, loaded, frustum-visible sections are visited during rendering.
-  Plants beyond `animationDistance` retain their normal shape while ownership
-  transfers back asynchronously. Confirmed right-click harvests may retain the
-  mature visual model for two ticks, only while the current state is a matching
-  replanted crop. World state and collision are never replaced.
-- Events coalesce by position, with at most 512 pending positions. Short animation
-  envelopes and concurrent particle bursts each respect `maxActiveEffects`.
-- Particle limits are shared by all actions and wind: LOW/MEDIUM/HIGH allow
-  16/32/48 per tick and 48/96/144 per twenty ticks. Echo suppression lasts eight
-  ticks. Destruction fragments last 11–13 ticks, cut fragments 9–11 ticks and wind
-  fragments 22 ticks. The independent `maxActiveParticles` cap tracks actual live
-  particles, including vanilla dust and green bone-meal particles emitted here.
-- `maxParticlesPerEvent` caps a single burst. Dense batches lower requested density;
-  cut animation starts are staggered over three ticks and emit at the cut boundary.
-  Only budgeted events perform an occlusion ray check; distance is checked first.
-- Planting samples the supporting collision surface and emits small translucent
-  puffs using vanilla dust sprites plus soil-textured chips. A read-only particle
-  engine accessor supplies the resource-reloaded SpriteSet. The open-centre spread
-  keeps the young plant visible. Crop fragments sample the leafy sprite base to
-  avoid the large transparent area of crossed crop textures.
-- Wind considers only one particle candidate globally every four ticks (eight in
-  performance mode), rather than emitting at every mature plant. Vanilla Minimal
-  suppresses extra particles while geometry animations continue.
-- Disconnect/dimension changes reset all client state. Chunk unload/recycling
-  removes owned batches. Resource reloads rebuild their matching models normally.
-- No world scans, artificial block states, entities, block entities, custom assets,
-  server handlers or network messages are introduced.
+- Ownership covers a 3 x 3 x 3 section window with a distance margin. At most 128
+  models per section transfer (64 in performance mode). Extra models stay static.
+- Movement across section boundaries or changed ownership settings dirties the
+  old/new windows. Animation frames do not rebuild chunks.
+- Only loaded, frustum-visible owned sections are rendered. Root queries visit
+  only local vertical neighbours; fruit matching examines four horizontal blocks.
+- Event maps hold at most 512 positions. Short envelopes respect `maxActiveEffects`.
+  HarvestTracker bounds removal/replant hints and suppresses echoes for eight ticks.
+- Shared particle budgets cover actions and wind. Independent active/per-event
+  limits track the mod's actual live particles. Dense events reduce density and
+  stagger right-click bursts. Only budgeted emissions perform occlusion queries.
+- Wind considers one candidate globally every four ticks (eight in performance
+  mode). Vanilla Minimal suppresses particles while retaining model motion.
+- Disconnect and dimension changes reset all state. Chunk recycling removes owned
+  batches; resource reloads rebuild matching models normally.
+- No gameplay changes, entities, artificial world states or custom packets occur.
 
-The upper bound describes a settled window; asynchronous retirement may briefly
-retain old batches while their replacement meshes upload. Those batches must stay
-drawable until the static terrain takes over to avoid disappearing plants.
+An asynchronous window retirement can retain old batches until their replacement
+terrain uploads; those batches remain drawable to avoid losing plants.
 
-## Crop adapters
+## Adapters and tags
 
-Right-click detection and its bounded removal/replant tracker are described in
-[harvesting compatibility](harvesting-compatibility.md). Direct age resets need no
-input hint. Natural growth waits four ticks before its envelope/particle burst so
-a correlated bone-meal event can replace it while retaining the stronger response.
+`CropTraits.Adapter` declares `mature`, optional integer `age`, `dynamic` and `sway`.
+For nonstandard growth, override `grew(before, after)` and `reset(before, after)`.
+Defaults compare the declared age. Register during client initialization before
+meshing starts. Automatic enum growth assumes declaration order; special order or
+nonstandard harvest thresholds should use an adapter. Server-supplied crop/static/
+fruit/stem tags are documented in the compatibility guide.
 
-`CropTraits.register(Block, CropTraits.Adapter)` is a client-init extension point.
-Adapters explicitly declare maturity, the actual integer age property if any,
-and whether their single-block baked model supports dynamic rendering and wind.
-Unknown tags, arbitrary `age_*` properties and subclasses are not automatically
-opted in. Do not enable dynamic rendering for block entities, multi-block geometry,
-custom model-data-dependent models or non-cutout models without a suitable renderer.
-
-## Visual limits
-
-The harvest response deliberately uses short, directed, fading fragments of the
-original block texture; it never moves real item drops. Cocoa wall bending and
-shared-root pitcher geometry are not implemented. Geometry ownership can arrive a
-few frames after an event because section compilation stays asynchronous. Arbitrary
-resource-pack models and shader-pack lighting/waving require separate verification.
-
+Shared roots require vertical adjacency; disconnected structures need a dedicated
+renderer. A plant with no visible state transition or with renderer-owned data
+cannot be inferred reliably. There is no quantified compatibility percentage.

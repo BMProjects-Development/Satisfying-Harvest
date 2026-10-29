@@ -10,8 +10,8 @@
 - Growth: a short upward stretch and a settling bend, enabled by default.
 - Bone meal: a stronger 450 ms growth impulse, only after an actual age change.
 - Harvesting: directed fragments of the mature plant's texture fade over 450–650 ms.
-- Right-click harvesting provided by another mod: a short mature-plant cut,
-  directed fragments and a 350 ms recovery of the young plant.
+- Right-click harvesting provided by another mod: directed mature-texture
+  fragments and a 350 ms bend/recovery of the current young plant.
 - Wind: nearby mature crops bend from their roots in overlapping waves. Occasional
   tiny plant fragments drift with the wind.
 - Tilling: a small directed burst of soil at the farmland surface.
@@ -87,11 +87,17 @@ See [compatibility and detection limits](harvesting-compatibility.md).
 
 ## Supported plants and limits
 
-Wheat, carrots, potatoes, beetroot, nether wart, berries, stems and torchflowers use
-existing block models. Cocoa has event animations; its wall-attached geometry does
-not sway. Pumpkins, melons and two-block pitcher crops retain particle feedback.
-Unknown modded crops require an explicit client adapter; tags and guessed age
-properties alone no longer enable a plant. See [the architecture](animation-architecture.md).
+Modded crops are discovered through plant classes, growth properties and crop tags,
+including custom ages, enum stages and boolean fruit flags. Two-block pitcher crops
+and contiguous vertical plant parts share one root. Melon and pumpkin fruits stay still;
+ordinary and attached stems sway and receive motion/particles when fruit appears
+or is harvested. Cocoa retains event motion without wind bending.
+
+Right-click harvesting animates the young crop immediately; the mature model never
+returns. Unusual state-free growth, disconnected plant parts and special renderers
+may need an adapter. There is no measured “99%” coverage claim. See
+[compatibility and pack tags](harvesting-compatibility.md) and
+[the architecture](animation-architecture.md).
 
 The nearest section window transfers at most 128 plants per section (64 in
 performance mode). Plants beyond this limit remain normal terrain. Geometry moves

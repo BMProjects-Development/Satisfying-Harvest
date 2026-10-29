@@ -58,7 +58,7 @@ public final class HarvestParticles {
                  boolean wind, double floor, float size) {
             super(level, x, y, z, 0, 0, 0, state, source);
             this.wind = wind; this.floor = floor;
-            this.crop = CropTraits.isPlant(state);
+            this.crop = CropTraits.isPlant(state) && !CropTraits.isFruit(state) && !state.canOcclude();
             this.cropU = 0.30F + level.random.nextFloat() * 0.20F;
             gravity = wind ? 0 : 0.30F;
             friction = wind ? 0.98F : 0.90F;
@@ -89,6 +89,7 @@ public final class HarvestParticles {
     public static void clear() { ACTIVE.forEach(Particle::remove); ACTIVE.clear(); }
 
     public static double soilSurface(ClientLevel level, BlockPos plant) {
+        plant = PlantStructure.root(level, plant, level.getBlockState(plant));
         var shape = level.getBlockState(plant.below()).getCollisionShape(level, plant.below());
         return plant.getY() - 1 + (shape.isEmpty() ? 1 : shape.max(Direction.Axis.Y));
     }
