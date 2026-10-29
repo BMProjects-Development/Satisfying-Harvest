@@ -1,0 +1,37 @@
+plugins {
+    id 'base'
+    // see https://fabricmc.net/develop/ for new versions
+    id 'fabric-loom' version '1.7.4' apply false
+    // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
+    id 'net.neoforged.moddev' version '0.1.110' apply false
+}
+
+tasks.register('stageRelease', Sync) {
+    dependsOn ':common:check', ':fabric:build', ':neoforge:build'
+    doFirst {
+        if (!file("changelogs/${version}.md").isFile()) {
+            throw new GradleException("Missing changelogs/${version}.md")
+        }
+    }
+    into layout.buildDirectory.dir('release')
+    from('fabric/build/libs') {
+        include "${mod_id}-fabric-${minecraft_version}-${version}.jar"
+        into 'mods/fabric'
+    }
+    from('neoforge/build/libs') {
+        include "${mod_id}-neoforge-${minecraft_version}-${version}.jar"
+        into 'mods/neoforge'
+    }
+    from('fabric/build/libs') { include "${mod_id}-fabric-${minecraft_version}-${version}-sources.jar"; into 'sources' }
+    from('neoforge/build/libs') { include "${mod_id}-neoforge-${minecraft_version}-${version}-sources.jar"; into 'sources' }
+    from('docs') { into 'docs' }
+    from('changelogs') { into 'changelogs' }
+    from('README.md', 'LICENSE.txt', 'CONTRIBUTING.md')
+}
+
+tasks.register('releaseBundle', Zip) {
+    dependsOn 'stageRelease'
+    archiveFileName = "${mod_id}-${minecraft_version}-${version}.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    from layout.buildDirectory.dir('release')
+}

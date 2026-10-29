@@ -1,0 +1,16 @@
+{
+  "key.satisfyingharvest.config": "Open effect settings",
+  "key.categories.satisfyingharvest": "Satisfying Harvest",
+  "screen.satisfyingharvest.title": "Satisfying Harvest",
+  "screen.satisfyingharvest.reload": "Reload from file",
+  "option.satisfyingharvest.enabled": "All effects",
+  "option.satisfyingharvest.planting": "Planting",
+  "option.satisfyingharvest.harvesting": "Harvesting",
+  "option.satisfyingharvest.boneMeal": "Bone meal",
+  "option.satisfyingharvest.tilling": "Tilling",
+  "option.satisfyingharvest.growth": "Growth",
+  "option.satisfyingharvest.intensity": "Particle intensity",
+  "intensity.satisfyingharvest.low": "Low",
+  "intensity.satisfyingharvest.medium": "Medium",
+  "intensity.satisfyingharvest.high": "High"
+}

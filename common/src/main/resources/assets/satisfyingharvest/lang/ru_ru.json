@@ -1,0 +1,16 @@
+{
+  "key.satisfyingharvest.config": "Открыть настройки эффектов",
+  "key.categories.satisfyingharvest": "Satisfying Harvest",
+  "screen.satisfyingharvest.title": "Satisfying Harvest",
+  "screen.satisfyingharvest.reload": "Загрузить из файла",
+  "option.satisfyingharvest.enabled": "Все эффекты",
+  "option.satisfyingharvest.planting": "Посадка",
+  "option.satisfyingharvest.harvesting": "Сбор урожая",
+  "option.satisfyingharvest.boneMeal": "Костная мука",
+  "option.satisfyingharvest.tilling": "Вспашка",
+  "option.satisfyingharvest.growth": "Рост",
+  "option.satisfyingharvest.intensity": "Количество частиц",
+  "intensity.satisfyingharvest.low": "Мало",
+  "intensity.satisfyingharvest.medium": "Умеренно",
+  "intensity.satisfyingharvest.high": "Много"
+}

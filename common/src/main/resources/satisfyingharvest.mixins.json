@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.bmp.satisfying_harvest.mixin",
+  "plugin": "org.bmp.satisfying_harvest.mixin.HarvestMixinPlugin",
+  "refmap": "${mod_id}.refmap.json",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["LevelChunkMixin", "ClientLevelMixin", "LevelRendererMixin", "MinecraftMixin", "SectionCompilerMixin", "CompiledSectionAccessor", "RenderSectionMixin",
+    "sodium.SodiumMeshingTaskMixin", "sodium.SodiumBlockRendererMixin", "sodium.SodiumSectionInfoMixin", "sodium.SodiumSectionBuilderMixin", "sodium.SodiumRenderSectionMixin"],
+  "injectors": {"defaultRequire": 1}
+}
