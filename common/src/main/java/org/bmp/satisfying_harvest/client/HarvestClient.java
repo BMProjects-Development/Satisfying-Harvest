@@ -190,12 +190,13 @@ public final class HarvestClient {
             case WIND -> 1;
             case GROWTH -> 3;
             case BONE_MEAL -> Math.min(6, config.intensity.particles);
-            case PLANTING, RIGHT_CLICK_HARVEST -> config.intensity.particles * 2;
+            case PLANTING -> config.intensity.particles + 3;
+            case RIGHT_CLICK_HARVEST -> config.intensity.particles * 2;
             case HARVESTING -> config.intensity.particles * 2 + 2;
             default -> config.intensity.particles;
         };
         if (type == EffectType.PLANTING && (!config.plantingDustParticles || !config.plantingDirtParticles))
-            requested = Math.max(1, (int) Math.round(requested * (config.plantingDustParticles ? 0.64 : 0.36)));
+            requested = Math.max(1, (int) Math.round(requested * (config.plantingDustParticles ? 0.56 : 0.44)));
         requested = (int) Math.round(requested * config.particleIntensity);
         requested = Math.max(0, (int) Math.ceil(requested / Math.sqrt(eventDensity)));
         if (requested <= 0) return;

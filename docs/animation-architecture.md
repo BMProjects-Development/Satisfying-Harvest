@@ -60,8 +60,10 @@ two-block model needs a separate shared-root renderer.
 - `maxParticlesPerEvent` caps a single burst. Dense batches lower requested density;
   cut animation starts are staggered over three ticks and emit at the cut boundary.
   Only budgeted events perform an occlusion ray check; distance is checked first.
-- Planting samples the supporting collision surface and emits soil-coloured vanilla
-  dust plus soil-textured chips. Crop fragments sample the leafy sprite base to
+- Planting samples the supporting collision surface and emits small translucent
+  puffs using vanilla dust sprites plus soil-textured chips. A read-only particle
+  engine accessor supplies the resource-reloaded SpriteSet. The open-centre spread
+  keeps the young plant visible. Crop fragments sample the leafy sprite base to
   avoid the large transparent area of crossed crop textures.
 - Wind considers only one particle candidate globally every four ticks (eight in
   performance mode), rather than emitting at every mature plant. Vanilla Minimal

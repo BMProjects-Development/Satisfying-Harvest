@@ -4,6 +4,14 @@ Date: 29 October 2026. Minecraft 1.21.1, JDK 21.
 
 ## Scope of this pass
 
+The subsequent planting-dust refinement replaces the oversized opaque vanilla
+dust response with small translucent puffs around an open centre, lower upward
+motion and a short fading tail. Normal now requests five dust puffs and four soil
+chips. It reuses the resource-reloaded vanilla dust SpriteSet; vanilla dust from
+other actions keeps its normal render mode. The full scenario was rerun on Fabric
+and NeoForge with Sodium/Iris (shaders disabled), followed by a short visual pass
+on the four planting crops at the same approximately 3.5-block camera distance.
+
 The right-click tracker, cut envelope, planting dust, crop-fragment changes and
 particle caps are checked separately from the earlier animation overhaul below.
 Temporary local instrumentation and fresh flat test worlds live in ignored local
@@ -60,8 +68,10 @@ use the supporting block's collision surface, including lowered farmland.
 
 An initial attempt to use translucent terrain chips for dust still blended into
 the soil in real frames. It was replaced with the vanilla dust sprite, then its
-size and tint were adjusted while retaining eight dust particles and four chips
-at Normal intensity. Fragment alpha blending was checked in Minecraft's terrain
+size and tint were initially adjusted with eight dust particles and four chips
+at Normal intensity. That opaque cloud was later replaced by the smaller,
+translucent five-puff response described above after player feedback. Fragment
+alpha blending was checked in Minecraft's terrain
 particle render type: lack of blending was not the cause. Bone meal keeps its
 existing sprite/count/size and stronger animation; ordinary-growth emission waits
 up to four ticks so a late bone-meal hint can replace it without a duplicate burst.

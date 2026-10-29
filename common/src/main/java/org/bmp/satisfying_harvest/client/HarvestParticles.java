@@ -4,20 +4,50 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.DustParticle;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleRenderType;
+import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TerrainParticle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
+import org.bmp.satisfying_harvest.mixin.ParticleEngineAccessor;
 import org.joml.Vector3f;
 
-/** Uses the vanilla block atlas and terrain blending; no particle registrations or extra textures. */
+/** Uses vanilla sprites and atlases; no particle registrations or extra textures. */
 public final class HarvestParticles {
     private static final List<Particle> ACTIVE = new ArrayList<>();
     private HarvestParticles() {}
+
+    private static final class SoilDust extends DustParticle {
+        SoilDust(ClientLevel level, double x, double y, double z, Vector3f tint, SpriteSet sprites) {
+            super(level, x, y, z, 0, 0, 0, new DustParticleOptions(tint, 1), sprites);
+            quadSize = (0.08F + level.random.nextFloat() * 0.03F) * (float) HarvestClient.config().particleSizeMultiplier;
+            lifetime = 7 + level.random.nextInt(3);
+            friction = 0.82F;
+            gravity = 0;
+            hasPhysics = false;
+            setColor(tint.x, tint.y, tint.z);
+            alpha = 0.30F;
+        }
+        @Override public ParticleRenderType getRenderType() {
+            return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+        }
+        @Override public void tick() {
+            super.tick();
+            float t = (float) age / lifetime;
+            alpha = 0.30F * (1 - t);
+        }
+        @Override public float getQuadSize(float partialTick) {
+            float t = Math.clamp((age + partialTick) / lifetime, 0, 1);
+            return quadSize * (0.75F + 0.35F * t);
+        }
+    }
 
     private static final class Fragment extends TerrainParticle {
         private final boolean wind;
@@ -68,7 +98,9 @@ public final class HarvestParticles {
         RandomSource random = level.random;
         double surface = type == EffectType.TILLING ? pos.getY() + 1 : soilSurface(level, pos);
         int dustCount = type == EffectType.PLANTING && c.plantingDustParticles
-                ? c.plantingDirtParticles ? Math.max(1, Math.round(count * 0.64F)) : count : 0;
+                ? c.plantingDirtParticles ? Math.max(1, Math.round(count * 0.56F)) : count : 0;
+        SpriteSet dustSprites = dustCount == 0 ? null : ((ParticleEngineAccessor) Minecraft.getInstance().particleEngine)
+                .satisfyingharvest$spriteSets().get(BuiltInRegistries.PARTICLE_TYPE.getKey(ParticleTypes.DUST));
         for (int i = 0; i < count; i++) {
             double angle = Math.PI * 2 * (i + random.nextDouble() * 0.5) / Math.max(1, count);
             double radius = 0.06 + random.nextDouble() * 0.17;
@@ -77,13 +109,14 @@ public final class HarvestParticles {
             if (i < dustCount) {
                 int color = texture.getMapColor(level, pos.below()).col;
                 Vector3f tint = new Vector3f(((color >> 16) & 255) / 255F, ((color >> 8) & 255) / 255F, (color & 255) / 255F);
-                Particle p = Minecraft.getInstance().particleEngine.createParticle(
-                        new DustParticleOptions(tint, (2.0F + random.nextFloat() * 0.6F) * (float) c.particleSizeMultiplier),
-                        x, surface + 0.16, z, 0, 0, 0);
-                if (p != null) {
-                    p.setColor(tint.x * 1.15F, tint.y * 1.15F, tint.z * 1.15F);
-                    p.setParticleSpeed(Math.cos(angle) * 0.04, 0.035 + random.nextDouble() * 0.025, Math.sin(angle) * 0.04);
-                    p.setLifetime(7 + random.nextInt(4));
+                if (dustSprites != null) {
+                    // Keep the centre open: a low ring of small, fading puffs around the seed.
+                    double dustAngle = Math.PI * 2 * (i + random.nextDouble() * 0.35) / dustCount;
+                    double dustRadius = 0.20 + random.nextDouble() * 0.08;
+                    SoilDust p = new SoilDust(level, pos.getX() + 0.5 + Math.cos(dustAngle) * dustRadius,
+                            surface + 0.08, pos.getZ() + 0.5 + Math.sin(dustAngle) * dustRadius, tint, dustSprites);
+                    p.setParticleSpeed(Math.cos(dustAngle) * 0.025, 0.012 + random.nextDouble() * 0.008, Math.sin(dustAngle) * 0.025);
+                    Minecraft.getInstance().particleEngine.add(p);
                     ACTIVE.add(p);
                 }
                 continue;

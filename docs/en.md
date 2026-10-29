@@ -5,7 +5,8 @@
 ## Effects
 
 - Planting: the plant rises from its root over 350 ms, slightly overshoots and settles.
-  Soil-coloured vanilla dust and soil-textured fragments rise above the soil surface.
+  Small translucent puffs circle the root with soil-textured fragments, keeping
+  the young plant visible. Normal requests five puffs and four fragments.
 - Growth: a short upward stretch and a settling bend, enabled by default.
 - Bone meal: a stronger 450 ms growth impulse, only after an actual age change.
 - Harvesting: directed fragments of the mature plant's texture fade over 450–650 ms.
