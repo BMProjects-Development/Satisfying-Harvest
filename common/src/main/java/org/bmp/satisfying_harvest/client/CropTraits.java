@@ -88,4 +88,7 @@ public final class CropTraits {
         return isMature(before) && (after.isAir() || (before.is(Blocks.TORCHFLOWER) && after.is(Blocks.TORCHFLOWER_CROP))
                 || (before.is(after.getBlock()) && age(before).map(property -> after.getValue(property) < before.getValue(property)).orElse(false)));
     }
+    public static boolean replanted(BlockState mature, BlockState after) {
+        return !after.isAir() && harvested(mature, after);
+    }
 }

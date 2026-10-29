@@ -18,4 +18,16 @@ public final class AnimationMath {
                 * (0.85 + 0.15 * Math.sin(phase));
     }
     public static double bend(double height, double wind) { return height * height * wind; }
+    public static double harvestScale(double progress) {
+        double t = Math.clamp(progress, 0, 1);
+        if (t < 2.0 / 7) return 1 - 0.12 * Math.sin(t * 7 / 2 * Math.PI / 2);
+        double recovery = (t * 7 - 2) / 5;
+        return 1 - 0.12 * Math.exp(-4 * recovery) * Math.cos(recovery * Math.PI * 3) * (1 - recovery);
+    }
+    public static double harvestSway(double progress) {
+        double t = Math.clamp(progress, 0, 1);
+        if (t < 2.0 / 7) return 0.20 * Math.sin(t * 7 / 2 * Math.PI / 2);
+        double recovery = (t * 7 - 2) / 5;
+        return 0.20 * Math.cos(recovery * Math.PI * 2.5) * Math.pow(1 - recovery, 2);
+    }
 }

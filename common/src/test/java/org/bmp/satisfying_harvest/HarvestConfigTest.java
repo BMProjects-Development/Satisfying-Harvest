@@ -40,6 +40,25 @@ class HarvestConfigTest {
         Path path = directory.resolve("client.properties");
         Files.writeString(path, "intensity= low \n");
         assertEquals(HarvestConfig.Intensity.LOW, HarvestConfig.load(path).intensity);
+        Files.writeString(path, "intensity=Normal\n");
+        assertEquals(HarvestConfig.Intensity.MEDIUM, HarvestConfig.load(path).intensity);
+    }
+    @Test void particleAndHarvestOptionsPersistAndRespectBounds() throws Exception {
+        Path path = directory.resolve("particles.properties");
+        HarvestConfig config = new HarvestConfig();
+        config.plantingDustParticles = config.plantingDirtParticles = false;
+        config.rightClickHarvestAnimation = config.rightClickHarvestParticles = config.matureCropWindParticles = false;
+        config.particleSizeMultiplier = 1.4; config.maxActiveParticles = 45; config.maxParticlesPerEvent = 13;
+        config.save(path);
+        HarvestConfig loaded = HarvestConfig.load(path);
+        assertFalse(loaded.plantingDustParticles || loaded.plantingDirtParticles || loaded.rightClickHarvestAnimation
+                || loaded.rightClickHarvestParticles || loaded.matureCropWindParticles);
+        assertEquals(1.4, loaded.particleSizeMultiplier);
+        assertEquals(45, loaded.maxActiveParticles); assertEquals(13, loaded.maxParticlesPerEvent);
+        Files.writeString(path, "particleSizeMultiplier=NaN\nmaxActiveParticles=-5\nmaxParticlesPerEvent=500\n");
+        loaded = HarvestConfig.load(path);
+        assertEquals(1, loaded.particleSizeMultiplier);
+        assertEquals(0, loaded.maxActiveParticles); assertEquals(64, loaded.maxParticlesPerEvent);
     }
 
     @Test void animationOptionsRoundTripAndClampInvalidNumbers() throws Exception {

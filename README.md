@@ -3,6 +3,8 @@
 Плавное появление растений, отклик на рост и костную муку, направленный разлёт
 урожая и волны ветра над зрелыми культурами — с ванильными моделями и текстурами.
 Только косметика: рост, урожай и поведение блоков остаются ванильными.
+Земляная пыль при посадке и отдельный отклик на подтверждённый сбор по ПКМ
+через сторонние harvesting-моды; дополнительные зависимости не нужны.
 
 Установите JAR для своего загрузчика в клиентскую папку `mods`. Для Fabric нужен
 Fabric API. На сервер мод устанавливать не нужно. Настройки открываются клавишей
@@ -19,7 +21,8 @@ Fabric API. На сервер мод устанавливать не нужно.
 
 ---
 
-Smooth planting and growth animations, directed harvest fragments and wind waves
-across mature crops, with no gameplay changes. Install the
+Smooth planting and growth animations, soil dust, directed harvest fragments and
+wind waves across mature crops, with no gameplay changes. Right-click harvests
+provided by other mods receive their own visual response. Install the
 JAR for your loader on the client; Fabric also requires Fabric API. Servers need
 no installation. Press **F8** for effect settings. See the [English guide](docs/en.md).

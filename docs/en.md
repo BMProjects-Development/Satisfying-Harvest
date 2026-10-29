@@ -5,9 +5,12 @@
 ## Effects
 
 - Planting: the plant rises from its root over 350 ms, slightly overshoots and settles.
+  Soil-coloured vanilla dust and soil-textured fragments rise above the soil surface.
 - Growth: a short upward stretch and a settling bend, enabled by default.
 - Bone meal: a stronger 450 ms growth impulse, only after an actual age change.
-- Harvesting: directed fragments of the mature plant's texture fade over 300–450 ms.
+- Harvesting: directed fragments of the mature plant's texture fade over 450–650 ms.
+- Right-click harvesting provided by another mod: a short mature-plant cut,
+  directed fragments and a 350 ms recovery of the young plant.
 - Wind: nearby mature crops bend from their roots in overlapping waves. Occasional
   tiny plant fragments drift with the wind.
 - Tilling: a small directed burst of soil at the farmland surface.
@@ -18,7 +21,7 @@ Fabric requires Fabric API. No texture pack or server installation is needed.
 ## Settings
 
 The existing **F8** screen controls the master switch, individual farming actions,
-and Low/Medium/High particle budgets. NeoForge also exposes it through the mod list.
+and Low/Normal/High particle budgets. NeoForge also exposes it through the mod list.
 New animation and wind options live in `config/satisfyingharvest.properties`;
 use **Reload from file** on the existing screen after editing.
 
@@ -29,7 +32,7 @@ harvesting=true
 boneMeal=true
 tilling=true
 growth=true
-intensity=MEDIUM
+intensity=NORMAL
 plantingAnimation=true
 growthAnimation=true
 harvestAnimation=true
@@ -38,6 +41,14 @@ matureCropParticles=true
 windStrength=1.0
 windSpeed=1.0
 particleIntensity=1.0
+particleSizeMultiplier=1.0
+plantingDustParticles=true
+plantingDirtParticles=true
+rightClickHarvestAnimation=true
+rightClickHarvestParticles=true
+matureCropWindParticles=true
+maxActiveParticles=256
+maxParticlesPerEvent=24
 animationDistance=24.0
 maxActiveEffects=128
 performanceMode=false
@@ -47,6 +58,12 @@ performanceMode=false
 | --- | --- |
 | `windStrength` | 0–2; 0 removes wind motion and wind particles |
 | `windSpeed` | 0.1–3; rate of the wind waves |
+| `plantingDustParticles`, `plantingDirtParticles` | Separate soil-coloured dust and soil-textured fragments |
+| `rightClickHarvestAnimation`, `rightClickHarvestParticles` | Separate confirmed right-click motion and particles |
+| `matureCropWindParticles` | Additional wind-debris switch; legacy `matureCropParticles` must also be enabled |
+| `particleSizeMultiplier` | 0.25–3; size of extra particles |
+| `maxActiveParticles` | 0–2048 actual live particles owned by this mod |
+| `maxParticlesPerEvent` | 0–64 particles for one event |
 | `particleIntensity` | 0–2; 0 removes all extra particles |
 | `animationDistance` | 4–32 blocks from the player |
 | `maxActiveEffects` | 8–512 short event envelopes / concurrent particle bursts |
@@ -56,6 +73,16 @@ Invalid numeric values use defaults; finite values outside a range are clamped.
 Existing action toggles remain master switches for their animation and particles.
 Vanilla Minimal removes extra particles while plant motion remains available;
 Decreased reduces particles. Shared budgets suppress excess effects on dense farms.
+
+## Right-click harvesting
+
+A confirmed mature-to-young transition triggers the cut effect. Clicking alone
+never does and this mod does not harvest anything. Another mod must provide that
+mechanic, such as Harvest with Ease, RightClickHarvest or Actually Harvest.
+See [compatibility and detection limits](harvesting-compatibility.md).
+
+`NORMAL` is the default intensity; legacy `MEDIUM` is accepted too. Disabling
+`plantingAnimation` retains its particles; the right-click switches are independent.
 
 ## Supported plants and limits
 

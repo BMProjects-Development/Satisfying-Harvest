@@ -1,4 +1,104 @@
-# Animation overhaul validation
+# Right-click harvest and particle validation
+
+Date: 29 October 2026. Minecraft 1.21.1, JDK 21.
+
+## Scope of this pass
+
+The right-click tracker, cut envelope, planting dust, crop-fragment changes and
+particle caps are checked separately from the earlier animation overhaul below.
+Temporary local instrumentation and fresh flat test worlds live in ignored local
+folders and are excluded from release JARs.
+
+The shared unit suite now contains 25 tests. New cases cover failed/immature use,
+confirmed resets without a local input hint, duplicate packets, split air/replant
+updates, nearby area updates, left-click/manual planting separation, expiry,
+world reset, thousands of resets, new config persistence/bounds and continuous
+cut/recovery curves with anchored roots.
+
+## Runtime checks
+
+Completed local client scenarios:
+
+| Loader | Optional mods | Result |
+| --- | --- | --- |
+| Fabric | None | Pass: four planting crops, no effect for use alone, confirmed reset, failed bone meal, actual particle cap and Minimal |
+| Fabric | Harvest with Ease 9.4.0 + its required libraries | Pass: real right-click input, one cut burst, no false immature use, split packets, 100 resets and world cleanup |
+| Fabric | Actually Harvest 1.1.7.6 + embedded WhiteNoise 2.2.0 | Pass: same complete scenario with real harvesting input |
+| Fabric | RightClickHarvest 4.6.1 + Sodium 0.6.13 + Iris 1.8.8, shaders disabled | Pass: real right-click input, planting, split packets, mass resets, bone meal, caps and world cleanup |
+| NeoForge | Sodium 0.6.13 + Iris 1.8.12, shaders disabled; no harvesting mod | Pass: planting, reset/split paths, no effect for use alone, bone meal, Minimal/Decreased, wind, caps and world cleanup |
+
+Both full scenarios also exercise three upward natural-growth fragments and the
+unchanged six-particle green bone-meal response, timed confirmed block updates,
+removal timeout, 100 simultaneous planting updates with a seven-live-particle cap,
+and 100 mature-to-young updates with staggered bursts under the shared budget.
+A Nether teleport verifies that live particles, queued work and envelopes clear.
+
+The final wrapper check is `gradlew.bat clean build releaseBundle --offline`.
+The release JARs are checked for test classes, test mixins and bundled optional mods.
+
+The test uses actual mod callbacks for the single right click, but synthetic
+server-side crop updates for large batches and split-packet cases. It does not
+claim to test every harvesting-mod tool tier or configuration.
+
+## Visual inspection and visibility fixes
+
+Screenshots were inspected at 854 x 480 with a first-person camera approximately
+3.5 blocks from the crop, without zoom. Planting snapshots include wheat, carrot,
+potato and beetroot; cut snapshots show the mature model before young recovery,
+plus directed plant fragments. The final dust size and soil tint were inspected
+with Sodium/Iris on both loaders, with shaders disabled.
+
+The original debris was scaled to 0.32 for planting and 0.22 for wind on top of
+TerrainParticle's already-halved quad size. Planting had no separate dust cloud.
+Harvest fragments disappeared after 6–9 ticks, and natural growth reused tiny green
+sparkles rather than plant texture. Random quarter-sprite terrain sampling can
+also land in transparent portions of crop sprites. The revisions use visible,
+varied fragment sizes, a leafy-base texture region, a longer destruction tail,
+and upward crop debris for ordinary growth. Planting now uses vanilla animated
+dust tinted to the actual soil and separate soil-textured chips. Particle origins
+use the supporting block's collision surface, including lowered farmland.
+
+An initial attempt to use translucent terrain chips for dust still blended into
+the soil in real frames. It was replaced with the vanilla dust sprite, then its
+size and tint were adjusted while retaining eight dust particles and four chips
+at Normal intensity. Fragment alpha blending was checked in Minecraft's terrain
+particle render type: lack of blending was not the cause. Bone meal keeps its
+existing sprite/count/size and stronger animation; ordinary-growth emission waits
+up to four ticks so a late bone-meal hint can replace it without a duplicate burst.
+
+## Development environment details
+
+Optional mods were downloaded from Modrinth and originals retained separately.
+For local Loom 1.7.4 remapping, separate dev copies have only the manifest's Loom
+version adjusted; nested library JARs were exposed on the dev classpath. Game
+classes were not patched. These are development launch tests, not a production
+launcher installation test. The same existing workaround is used for the local
+Sodium test JAR. No third-party JARs or instrumentation are bundled.
+
+## Remaining limits
+
+- Dedicated-server connections, remote-player split removal/replant sequences,
+  disconnect/reconnect and network latency extremes were not exercised in this pass.
+  The mod remains client-only and introduces no server code or required packets.
+- Third-party harvesting mods on NeoForge, every supported crop, nether soil,
+  arbitrary crop adapters/resource packs and active shader packs need separate tests.
+- Random-tick natural growth was exercised through confirmed age updates instead
+  of waiting for random ticks. Large batches simulate state changes, not every mod's
+  area-harvest algorithm.
+- No controlled on/off p95/p99 frame-time benchmark was performed. Particle and
+  queue bounds are verified; that is not a claim of zero rendering overhead.
+- Geometry capacity and static/two-block crop limitations still apply. A slow
+  chunk rebuild can shorten the visible mature-cut stage. Large batches may show
+  animation with fewer or no extra particles when the shared budget is exhausted.
+- Unknown crop textures can have transparent pixels in the selected leafy-base
+  region; custom packs/adapters need visual verification.
+
+See [harvesting compatibility](harvesting-compatibility.md) for inference and
+split-packet detection limits, and [CONTRIBUTING](../CONTRIBUTING.md) for commands.
+
+---
+
+# Earlier animation overhaul baseline
 
 Date: 29 October 2026. Minecraft 1.21.1, JDK 21.
 
@@ -86,4 +186,3 @@ visual claims above refer to frames from the corrected rendering path.
   static, with particle feedback. Other renderer architectures need an adapter.
 
 This record supersedes the earlier particle-only validation dated 21 October 2026.
-

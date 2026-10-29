@@ -19,6 +19,8 @@ maturity, animation curves, root anchoring, wind continuity, bounded geometry
 collection, event-envelope expiry, duplicate suppression and shared particle limits
 under thousands of simulated updates. Runtime mesh ownership and loader hooks must
 also be tested in game; successful compilation does not establish visual quality.
+The suite also checks right-click reset detection, split removal/replant packets,
+expiry, false interactions, cut curves and the new particle configuration bounds.
 
 [Rendering architecture and crop adapters](docs/animation-architecture.md) explains
 the client event path, asynchronous ownership handoff and per-section limits.
@@ -48,6 +50,12 @@ Run on both loaders, then with the intended supported Sodium/Iris versions:
 9. Change dimension, disconnect and reconnect; no old-world geometry should survive.
 10. Connect to a dedicated server without this mod, and test the intended shader
     pack/resource pack and any explicitly registered modded-crop adapters.
+11. Test Harvest with Ease, RightClickHarvest and Actually Harvest separately.
+    Verify real right clicks, immature/failed use, tool-radius harvest, delayed
+    replanting and duplicate packets. Compare with no harvesting mod installed.
+12. Inspect planting at a normal camera distance with dust/chips independently
+    toggled. Test farmland and nether soil, Minimal/Decreased, particle-size changes,
+    per-event caps, and a low live-particle cap under mass planting/harvesting.
 
 Record frame time distributions with effects on/off under the same camera, field,
 weather, settings and hardware before making performance claims. A capped FPS

@@ -5,6 +5,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AnimationMathTest {
+    @Test void harvestCutsThenRecoversContinuouslyAndKeepsRootsAnchored() {
+        assertEquals(1, AnimationMath.harvestScale(0));
+        assertEquals(1, AnimationMath.harvestScale(1));
+        assertEquals(0, AnimationMath.harvestSway(0));
+        assertEquals(0, AnimationMath.harvestSway(1));
+        assertEquals(0.2, AnimationMath.harvestSway(2.0 / 7), 1e-9);
+        for (int i = 0; i <= 1000; i++) {
+            double t = i / 1000.0;
+            assertTrue(AnimationMath.harvestScale(t) >= 0.88 && AnimationMath.harvestScale(t) < 1.06);
+            assertEquals(0, AnimationMath.bend(0, AnimationMath.harvestSway(t)), 1e-12);
+            assertTrue(Math.abs(AnimationMath.harvestSway(t) - AnimationMath.harvestSway(t + 0.0001)) < 0.001);
+        }
+    }
     @Test void plantingStartsBelowGroundHeightAndSettlesWithSmallOvershoot() {
         assertEquals(0.12, AnimationMath.planting(0), 1e-9);
         assertEquals(1, AnimationMath.planting(1), 1e-9);

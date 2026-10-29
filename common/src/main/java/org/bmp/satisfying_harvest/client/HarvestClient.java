@@ -10,6 +10,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.bmp.satisfying_harvest.Constants;
 import org.bmp.satisfying_harvest.config.HarvestConfig;
 import org.lwjgl.glfw.GLFW;
@@ -21,6 +24,10 @@ public final class HarvestClient {
     private static final Map<BlockPos, Change> OBSERVED = new LinkedHashMap<>();
     private static final Map<BlockPos, Long> BONE_MEAL = new LinkedHashMap<>();
     private static final Map<BlockPos, Long> GREW = new LinkedHashMap<>();
+    private static final HarvestTracker HARVESTS = new HarvestTracker();
+    private static final Map<BlockPos, Scheduled> SCHEDULED = new LinkedHashMap<>();
+    private record Scheduled(BlockState texture, EffectType type, long tick, int density) {}
+    private static int eventDensity = 1;
     private static HarvestConfig config = new HarvestConfig();
     private static Path configPath;
     private static ClientLevel activeLevel;
@@ -74,12 +81,20 @@ public final class HarvestClient {
         CHANGES.put(pos.immutable(), new Change(previous == null ? before : previous.before, after, clock));
     }
     public static void verified(BlockPos pos) { OBSERVED.remove(pos); }
+    public static void useCrop(ClientLevel level, BlockPos pos) {
+        if (!accepts(level, pos)) return;
+        ensureLevel(level);
+        HARVESTS.use(pos, level.getBlockState(pos), clock);
+    }
+    public static void attackCrop() { HARVESTS.attack(); }
     public static void boneMeal(ClientLevel level, BlockPos pos) {
         if (!config.boneMeal || !accepts(level, pos)) return;
         ensureLevel(level);
         if (BONE_MEAL.size() >= MAX_PENDING && !BONE_MEAL.containsKey(pos)) return;
         Long grew = GREW.remove(pos);
         if (grew != null && clock - grew <= 4) {
+            Scheduled pending = SCHEDULED.get(pos);
+            if (pending != null && pending.type == EffectType.GROWTH) SCHEDULED.remove(pos);
             PlantAnimations.start(pos, EffectType.BONE_MEAL, clock);
             emit(level, pos, level.getBlockState(pos), EffectType.BONE_MEAL);
         } else BONE_MEAL.put(pos.immutable(), clock);
@@ -88,6 +103,7 @@ public final class HarvestClient {
         if (activeLevel == level) return;
         activeLevel = level;
         CHANGES.clear(); OBSERVED.clear(); BONE_MEAL.clear(); GREW.clear();
+        HARVESTS.clear(); SCHEDULED.clear(); HarvestParticles.clear();
         PlantAnimations.clear(); CropRenderer.reset();
         budget = new EffectBudget(); clock = 0;
     }
@@ -96,17 +112,34 @@ public final class HarvestClient {
         while (OPEN_CONFIG.consumeClick()) if (minecraft.screen == null) minecraft.setScreen(new HarvestConfigScreen(null));
         if (minecraft.level == null || minecraft.isPaused()) return;
         clock++;
+        HarvestParticles.tick();
         CropRenderer.tick(minecraft);
         PlantAnimations.tick(clock);
-        if (!config.enabled) { CHANGES.clear(); OBSERVED.clear(); BONE_MEAL.clear(); GREW.clear(); return; }
+        if (!config.enabled) {
+            CHANGES.clear(); OBSERVED.clear(); BONE_MEAL.clear(); GREW.clear();
+            HARVESTS.clear(); SCHEDULED.clear(); HarvestParticles.clear(); return;
+        }
         BONE_MEAL.entrySet().removeIf(entry -> clock - entry.getValue() > 4);
         GREW.entrySet().removeIf(entry -> clock - entry.getValue() > 4);
         OBSERVED.entrySet().removeIf(entry -> clock - entry.getValue().tick > 40);
+        eventDensity = Math.max(1, CHANGES.size() / 4);
+        int phase = 0;
         for (Map.Entry<BlockPos, Change> entry : CHANGES.entrySet()) {
             BlockPos pos = entry.getKey();
             BlockState before = entry.getValue().before;
             BlockState after = entry.getValue().after;
             if (before == after || !minecraft.level.hasChunkAt(pos)) continue;
+            HarvestTracker.Result harvest = HARVESTS.change(pos, before, after, clock);
+            if (harvest != null) {
+                if (harvest.type() == EffectType.RIGHT_CLICK_HARVEST && config.harvesting) {
+                    long start = clock + (CHANGES.size() > 4 ? phase++ % 3 : 0);
+                    PlantAnimations.harvest(pos, harvest.texture(), start);
+                    if (config.rightClickHarvestParticles && SCHEDULED.size() < MAX_PENDING)
+                        SCHEDULED.put(pos, new Scheduled(harvest.texture(), harvest.type(), start + 2, eventDensity));
+                } else if (harvest.type() == EffectType.HARVESTING && config.harvesting && config.harvestAnimation)
+                    emit(minecraft.level, pos, harvest.texture(), EffectType.HARVESTING);
+                continue;
+            }
             if (config.harvesting && CropTraits.harvested(before, after)) {
                 PlantAnimations.remove(pos);
                 if (config.harvestAnimation) emit(minecraft.level, pos, before, EffectType.HARVESTING);
@@ -121,27 +154,69 @@ public final class HarvestClient {
             } else if (CropTraits.grew(before, after)) {
                 EffectType type = BONE_MEAL.remove(pos) != null && config.boneMeal ? EffectType.BONE_MEAL : EffectType.GROWTH;
                 if (type == EffectType.GROWTH && GREW.size() < MAX_PENDING) GREW.put(pos, clock);
-                PlantAnimations.start(pos, type, clock);
-                if (type == EffectType.BONE_MEAL || config.growth) emit(minecraft.level, pos, after, type);
+                PlantAnimations.start(pos, type, type == EffectType.GROWTH ? clock + 4 : clock);
+                if (type == EffectType.BONE_MEAL) emit(minecraft.level, pos, after, type);
+                else if (config.growth && SCHEDULED.size() < MAX_PENDING)
+                    SCHEDULED.put(pos, new Scheduled(after, type, clock + 4, eventDensity));
             }
         }
         CHANGES.clear();
+        for (HarvestTracker.Result expired : HARVESTS.tick(clock)) {
+            if (config.harvesting && config.harvestAnimation)
+                emit(minecraft.level, expired.pos(), expired.texture(), EffectType.HARVESTING);
+        }
+        SCHEDULED.entrySet().removeIf(entry -> {
+            Scheduled scheduled = entry.getValue();
+            if (clock < scheduled.tick) return false;
+            boolean growth = scheduled.type == EffectType.GROWTH;
+            if (minecraft.level.hasChunkAt(entry.getKey()) && (growth ? config.growth
+                    && minecraft.level.getBlockState(entry.getKey()) == scheduled.texture
+                    : config.harvesting && config.rightClickHarvestParticles
+                    && CropTraits.replanted(scheduled.texture, minecraft.level.getBlockState(entry.getKey())))) {
+                eventDensity = scheduled.density;
+                emit(minecraft.level, entry.getKey(), scheduled.texture, scheduled.type);
+            }
+            return true;
+        });
+        eventDensity = 1;
     }
     public static void windParticle(ClientLevel level, BlockPos pos, BlockState state) {
         emit(level, pos, state, EffectType.WIND);
     }
     private static void emit(ClientLevel level, BlockPos pos, BlockState texture, EffectType type) {
         if (!accepts(level, pos) || config.particleIntensity <= 0) return;
-        int requested = type == EffectType.WIND ? 1 : type == EffectType.GROWTH ? 2 : Math.min(6, config.intensity.particles);
+        if (type == EffectType.PLANTING && !config.plantingDustParticles && !config.plantingDirtParticles) return;
+        int requested = switch (type) {
+            case WIND -> 1;
+            case GROWTH -> 3;
+            case BONE_MEAL -> Math.min(6, config.intensity.particles);
+            case PLANTING, RIGHT_CLICK_HARVEST -> config.intensity.particles * 2;
+            case HARVESTING -> config.intensity.particles * 2 + 2;
+            default -> config.intensity.particles;
+        };
+        if (type == EffectType.PLANTING && (!config.plantingDustParticles || !config.plantingDirtParticles))
+            requested = Math.max(1, (int) Math.round(requested * (config.plantingDustParticles ? 0.64 : 0.36)));
         requested = (int) Math.round(requested * config.particleIntensity);
+        requested = Math.max(0, (int) Math.ceil(requested / Math.sqrt(eventDensity)));
         if (requested <= 0) return;
         if (config.performanceMode) requested = Math.max(1, requested / 2);
         switch (Minecraft.getInstance().options.particles().get()) {
             case MINIMAL -> { return; }
-            case DECREASED -> requested /= 2;
+            case DECREASED -> requested = Math.max(1, requested / 2);
             default -> { }
         }
+        requested = Math.min(requested, Math.min(config.maxParticlesPerEvent,
+                Math.max(0, config.maxActiveParticles - HarvestParticles.activeCount())));
+        if (requested <= 0) return;
         int count = budget.claim(clock, pos.asLong(), type, requested, config.intensity, config.maxActiveEffects);
-        HarvestParticles.spawn(level, pos, texture, type, count);
+        // Bound occlusion queries by the same burst budget as particle creation.
+        if (count > 0 && visible(level, pos)) HarvestParticles.spawn(level, pos, texture, type, count);
+    }
+    private static boolean visible(ClientLevel level, BlockPos pos) {
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 eye = mc.gameRenderer.getMainCamera().getPosition();
+        Vec3 target = Vec3.atCenterOf(pos);
+        var hit = level.clip(new ClipContext(eye, target, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos);
     }
 }

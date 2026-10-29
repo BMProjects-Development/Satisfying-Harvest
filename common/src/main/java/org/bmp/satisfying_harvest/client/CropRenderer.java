@@ -47,6 +47,7 @@ public final class CropRenderer {
         private List<BakedQuad> quads;
         private int light;
         private long lightTick = Long.MIN_VALUE;
+        private Crop cutModel;
         Crop(BlockPos position, BlockState state, BakedModel model) {
             this.position = position.immutable(); this.state = state; this.model = model;
         }
@@ -124,14 +125,15 @@ public final class CropRenderer {
         BlockPos pos = minecraft.player.blockPosition();
         Settings next = new Settings(minecraft.level, pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4,
                 c.animationDistance, c.performanceMode ? 64 : 128,
-                c.enabled && (c.plantingAnimation && c.planting || c.growthAnimation && (c.growth || c.boneMeal) || c.matureCropSway && c.windStrength > 0));
+                c.enabled && (c.plantingAnimation && c.planting || c.growthAnimation && (c.growth || c.boneMeal)
+                        || c.harvesting && c.rightClickHarvestAnimation || c.matureCropSway && c.windStrength > 0));
         Settings previous = settings;
         if (!next.equals(previous)) {
             settings = next;
             if (previous.world == next.world) dirty(minecraft, previous);
             dirty(minecraft, next);
         }
-        if (c.enabled && c.matureCropParticles && c.particleIntensity > 0 && c.windStrength > 0
+        if (c.enabled && c.matureCropParticles && c.matureCropWindParticles && c.particleIntensity > 0 && c.windStrength > 0
                 && HarvestClient.clock() % (c.performanceMode ? 8 : 4) == 0 && !SECTIONS.isEmpty()) {
             // One candidate per interval for the entire field, sharing the burst budget.
             int candidate = (int) (particleCursor++ % SECTIONS.size());
@@ -166,7 +168,15 @@ public final class CropRenderer {
             if (!frustum.isVisible(section.bounds) || !level.hasChunkAt(BlockPos.containing(section.bounds.minX, section.bounds.minY, section.bounds.minZ))) continue;
             for (Crop crop : section.batch.crops) {
                 BlockPos pos = crop.position;
-                if (level.getBlockState(pos) != crop.state) continue;
+                BlockState current = level.getBlockState(pos);
+                BlockState visual = PlantAnimations.visualState(pos.asLong(), current, HarvestClient.clock() + partialTick);
+                if (current != crop.state && visual != crop.state) continue;
+                Crop drawn = crop;
+                if (visual != crop.state) {
+                    if (crop.cutModel == null || crop.cutModel.state != visual)
+                        crop.cutModel = new Crop(pos, visual, minecraft.getBlockRenderer().getBlockModel(visual));
+                    drawn = crop.cutModel;
+                }
                 double distance = pos.distToCenterSqr(eye);
                 boolean nearby = distance <= c.animationDistance * c.animationDistance;
                 double wind = nearby && c.enabled && c.matureCropSway && CropTraits.sways(crop.state)
@@ -178,8 +188,8 @@ public final class CropRenderer {
                     crop.lightTick = HarvestClient.clock();
                 }
                 Vec3 offset = crop.state.getOffset(level, pos);
-                for (BakedQuad quad : crop.quads()) {
-                    int tint = quad.isTinted() ? minecraft.getBlockColors().getColor(crop.state, level, pos, quad.getTintIndex()) : 0xFFFFFF;
+                for (BakedQuad quad : drawn.quads()) {
+                    int tint = quad.isTinted() ? minecraft.getBlockColors().getColor(visual, level, pos, quad.getTintIndex()) : 0xFFFFFF;
                     int[] vertices = quad.getVertices();
                     Direction normal = quad.getDirection();
                     float shade = level.getShade(normal, quad.isShade());

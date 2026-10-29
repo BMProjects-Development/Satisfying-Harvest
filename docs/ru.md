@@ -5,11 +5,14 @@
 ## Эффекты
 
 - Посадка: растение вырастает от основания за 350 мс, слегка превышает обычную
-  высоту и плавно возвращается к ней.
+  высоту и плавно возвращается к ней. Над почвой появляются пыль её цвета и
+  земляные фрагменты; поверхность грядки учитывается отдельно.
 - Рост: короткое вытягивание и завершающее покачивание; включён по умолчанию.
 - Костная мука: усиленный импульс длительностью 450 мс, только при реальном росте.
 - Сбор: направленный разлёт фрагментов с текстурой зрелого растения и затуханием
-  за 300–450 мс.
+  за 450–650 мс.
+- Сбор по ПКМ со сторонним модом: короткий наклон зрелой культуры, разлёт
+  фрагментов и упругое восстановление молодой стадии за 350 мс.
 - Ветер: ближайшие зрелые культуры изгибаются от основания волнами. Изредка над
   ними пролетают маленькие растительные частицы.
 - Вспашка: небольшой направленный выброс земли у поверхности грядки.
@@ -21,7 +24,7 @@
 ## Настройки
 
 Существующий экран **F8** управляет общим выключателем, сельскохозяйственными
-действиями и бюджетом частиц Low/Medium/High. В NeoForge он доступен и из списка
+действиями и бюджетом частиц Low/Normal/High. В NeoForge он доступен и из списка
 модов. Новые параметры анимации и ветра находятся в
 `config/satisfyingharvest.properties`. После редактирования нажмите
 **Загрузить из файла** на существующем экране.
@@ -33,7 +36,7 @@ harvesting=true
 boneMeal=true
 tilling=true
 growth=true
-intensity=MEDIUM
+intensity=NORMAL
 plantingAnimation=true
 growthAnimation=true
 harvestAnimation=true
@@ -42,6 +45,14 @@ matureCropParticles=true
 windStrength=1.0
 windSpeed=1.0
 particleIntensity=1.0
+particleSizeMultiplier=1.0
+plantingDustParticles=true
+plantingDirtParticles=true
+rightClickHarvestAnimation=true
+rightClickHarvestParticles=true
+matureCropWindParticles=true
+maxActiveParticles=256
+maxParticlesPerEvent=24
 animationDistance=24.0
 maxActiveEffects=128
 performanceMode=false
@@ -54,6 +65,12 @@ performanceMode=false
 | `matureCropParticles` | Фоновые растительные частицы |
 | `windStrength` | 0–2; при 0 ветер и его частицы отключены |
 | `windSpeed` | 0.1–3; скорость волн ветра |
+| `plantingDustParticles`, `plantingDirtParticles` | Отдельно пыль цвета почвы и фрагменты с её текстурой |
+| `rightClickHarvestAnimation`, `rightClickHarvestParticles` | Отдельно анимация и частицы подтверждённого сбора по ПКМ |
+| `matureCropWindParticles` | Дополнительный выключатель фоновых частиц; старый `matureCropParticles` тоже учитывается |
+| `particleSizeMultiplier` | 0.25–3; размер дополнительных частиц |
+| `maxActiveParticles` | 0–2048; лимит живых частиц этого мода |
+| `maxParticlesPerEvent` | 0–64; лимит одного события |
 | `particleIntensity` | 0–2; при 0 дополнительные частицы отключены |
 | `animationDistance` | 4–32 блока от игрока |
 | `maxActiveEffects` | 8–512 коротких анимаций / одновременных выбросов частиц |
@@ -64,6 +81,16 @@ performanceMode=false
 этого действия. Ванильный режим частиц Minimal убирает дополнительные частицы,
 сохраняя движение растений; Decreased уменьшает их количество. Общие бюджеты
 ограничивают эффекты при массовых действиях.
+
+## Сбор по ПКМ
+
+Мод распознаёт подтверждённый сброс зрелой культуры на молодую стадию. Сам ПКМ
+не запускает эффект и не собирает урожай. Механику должен предоставлять другой
+мод, например Harvest with Ease, RightClickHarvest или Actually Harvest.
+Сведения о совместимости и границах обнаружения — в [описании интеграции](harvesting-compatibility.md).
+
+`NORMAL` — обычная интенсивность; старое значение `MEDIUM` тоже принимается.
+Отключение `plantingAnimation` сохраняет частицы, выключатели ПКМ независимы.
 
 ## Растения и ограничения
 

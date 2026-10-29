@@ -36,9 +36,17 @@ public final class HarvestConfig {
     public boolean harvestAnimation = true;
     public boolean matureCropSway = true;
     public boolean matureCropParticles = true;
+    public boolean matureCropWindParticles = true;
+    public boolean plantingDustParticles = true;
+    public boolean plantingDirtParticles = true;
+    public boolean rightClickHarvestAnimation = true;
+    public boolean rightClickHarvestParticles = true;
     public double windStrength = 1.0;
     public double windSpeed = 1.0;
     public double particleIntensity = 1.0;
+    public double particleSizeMultiplier = 1.0;
+    public int maxActiveParticles = 256;
+    public int maxParticlesPerEvent = 24;
     public double animationDistance = 24.0;
     public int maxActiveEffects = 128;
     public boolean performanceMode = false;
@@ -65,14 +73,23 @@ public final class HarvestConfig {
         config.harvestAnimation = bool(properties, "harvestAnimation", true);
         config.matureCropSway = bool(properties, "matureCropSway", true);
         config.matureCropParticles = bool(properties, "matureCropParticles", true);
+        config.matureCropWindParticles = bool(properties, "matureCropWindParticles", true);
+        config.plantingDustParticles = bool(properties, "plantingDustParticles", true);
+        config.plantingDirtParticles = bool(properties, "plantingDirtParticles", true);
+        config.rightClickHarvestAnimation = bool(properties, "rightClickHarvestAnimation", true);
+        config.rightClickHarvestParticles = bool(properties, "rightClickHarvestParticles", true);
         config.performanceMode = bool(properties, "performanceMode", false);
         config.windStrength = number(properties, "windStrength", 1, 0, 2);
         config.windSpeed = number(properties, "windSpeed", 1, 0.1, 3);
         config.particleIntensity = number(properties, "particleIntensity", 1, 0, 2);
+        config.particleSizeMultiplier = number(properties, "particleSizeMultiplier", 1, 0.25, 3);
+        config.maxActiveParticles = (int) number(properties, "maxActiveParticles", 256, 0, 2048);
+        config.maxParticlesPerEvent = (int) number(properties, "maxParticlesPerEvent", 24, 0, 64);
         config.animationDistance = number(properties, "animationDistance", 24, 4, 32);
         config.maxActiveEffects = (int) number(properties, "maxActiveEffects", 128, 8, 512);
         try {
-            config.intensity = Intensity.valueOf(properties.getProperty("intensity", "MEDIUM").trim().toUpperCase(Locale.ROOT));
+            String value = properties.getProperty("intensity", "NORMAL").trim().toUpperCase(Locale.ROOT);
+            config.intensity = Intensity.valueOf(value.equals("NORMAL") ? "MEDIUM" : value);
         } catch (IllegalArgumentException ignored) {
             config.intensity = Intensity.MEDIUM;
         }
@@ -104,22 +121,30 @@ public final class HarvestConfig {
         properties.setProperty("boneMeal", Boolean.toString(boneMeal));
         properties.setProperty("tilling", Boolean.toString(tilling));
         properties.setProperty("growth", Boolean.toString(growth));
-        properties.setProperty("intensity", intensity.name());
+        properties.setProperty("intensity", intensity == Intensity.MEDIUM ? "NORMAL" : intensity.name());
         properties.setProperty("plantingAnimation", Boolean.toString(plantingAnimation));
         properties.setProperty("growthAnimation", Boolean.toString(growthAnimation));
         properties.setProperty("harvestAnimation", Boolean.toString(harvestAnimation));
         properties.setProperty("matureCropSway", Boolean.toString(matureCropSway));
         properties.setProperty("matureCropParticles", Boolean.toString(matureCropParticles));
+        properties.setProperty("matureCropWindParticles", Boolean.toString(matureCropWindParticles));
+        properties.setProperty("plantingDustParticles", Boolean.toString(plantingDustParticles));
+        properties.setProperty("plantingDirtParticles", Boolean.toString(plantingDirtParticles));
+        properties.setProperty("rightClickHarvestAnimation", Boolean.toString(rightClickHarvestAnimation));
+        properties.setProperty("rightClickHarvestParticles", Boolean.toString(rightClickHarvestParticles));
         properties.setProperty("windStrength", Double.toString(windStrength));
         properties.setProperty("windSpeed", Double.toString(windSpeed));
         properties.setProperty("particleIntensity", Double.toString(particleIntensity));
+        properties.setProperty("particleSizeMultiplier", Double.toString(particleSizeMultiplier));
+        properties.setProperty("maxActiveParticles", Integer.toString(maxActiveParticles));
+        properties.setProperty("maxParticlesPerEvent", Integer.toString(maxParticlesPerEvent));
         properties.setProperty("animationDistance", Double.toString(animationDistance));
         properties.setProperty("maxActiveEffects", Integer.toString(maxActiveEffects));
         properties.setProperty("performanceMode", Boolean.toString(performanceMode));
         Path temporary = Files.createTempFile(path.toAbsolutePath().getParent(), "satisfyingharvest-", ".tmp");
         try {
             try (Writer writer = Files.newBufferedWriter(temporary)) {
-                properties.store(writer, "Satisfying Harvest client animations. Intensity: LOW, MEDIUM, HIGH.");
+                properties.store(writer, "Satisfying Harvest client animations. Intensity: LOW, NORMAL, HIGH (MEDIUM is also accepted).");
             }
             Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
         } finally {

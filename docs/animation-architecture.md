@@ -47,12 +47,22 @@ two-block model needs a separate shared-root renderer.
   block updates still cause Minecraft's normal rebuilds.
 - Only owned, loaded, frustum-visible sections are visited during rendering.
   Plants beyond `animationDistance` retain their normal shape while ownership
-  transfers back asynchronously. A changed block is never drawn from stale state.
+  transfers back asynchronously. Confirmed right-click harvests may retain the
+  mature visual model for two ticks, only while the current state is a matching
+  replanted crop. World state and collision are never replaced.
 - Events coalesce by position, with at most 512 pending positions. Short animation
   envelopes and concurrent particle bursts each respect `maxActiveEffects`.
 - Particle limits are shared by all actions and wind: LOW/MEDIUM/HIGH allow
   16/32/48 per tick and 48/96/144 per twenty ticks. Echo suppression lasts eight
-  ticks. Terrain fragments last at most ten ticks, wind fragments eighteen.
+  ticks. Destruction fragments last 11–13 ticks, cut fragments 9–11 ticks and wind
+  fragments 22 ticks. The independent `maxActiveParticles` cap tracks actual live
+  particles, including vanilla dust and green bone-meal particles emitted here.
+- `maxParticlesPerEvent` caps a single burst. Dense batches lower requested density;
+  cut animation starts are staggered over three ticks and emit at the cut boundary.
+  Only budgeted events perform an occlusion ray check; distance is checked first.
+- Planting samples the supporting collision surface and emits soil-coloured vanilla
+  dust plus soil-textured chips. Crop fragments sample the leafy sprite base to
+  avoid the large transparent area of crossed crop textures.
 - Wind considers only one particle candidate globally every four ticks (eight in
   performance mode), rather than emitting at every mature plant. Vanilla Minimal
   suppresses extra particles while geometry animations continue.
@@ -66,6 +76,11 @@ retain old batches while their replacement meshes upload. Those batches must sta
 drawable until the static terrain takes over to avoid disappearing plants.
 
 ## Crop adapters
+
+Right-click detection and its bounded removal/replant tracker are described in
+[harvesting compatibility](harvesting-compatibility.md). Direct age resets need no
+input hint. Natural growth waits four ticks before its envelope/particle burst so
+a correlated bone-meal event can replace it while retaining the stronger response.
 
 `CropTraits.register(Block, CropTraits.Adapter)` is a client-init extension point.
 Adapters explicitly declare maturity, the actual integer age property if any,
