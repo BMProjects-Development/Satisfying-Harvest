@@ -25,7 +25,10 @@ public abstract class LevelRendererMixin {
     @Shadow @Final private RenderBuffers renderBuffers;
     @Shadow private Frustum cullingFrustum;
 
-    @Inject(method = "renderLevel", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;applyModelViewMatrix()V", ordinal = 0, shift = At.Shift.AFTER))
+    // RenderSystem keeps its original names in the distributed Minecraft client.
+    @Inject(method = "renderLevel", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/systems/RenderSystem;applyModelViewMatrix()V",
+            remap = false, ordinal = 0, shift = At.Shift.AFTER))
     private void satisfyingharvest$render(DeltaTracker delta, boolean outline, Camera camera, GameRenderer renderer,
                                          LightTexture light, Matrix4f view, Matrix4f projection, CallbackInfo ci) {
         CropRenderer.render(camera, cullingFrustum, renderBuffers.bufferSource(), delta.getGameTimeDeltaPartialTick(false));

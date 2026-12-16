@@ -27,7 +27,15 @@ the settings from the mod list.
 
 For a busy farm, try `performanceMode=true` and `animationDistance=12` in
 `config/satisfyingharvest.properties`. Press **F8** and choose **Reload from file**
-to apply the changes. The default settings are shown below.
+to apply the changes. Opening and closing the screen without making changes
+leaves the file untouched.
+
+If F8 says **Can't read settings**, the mod keeps your current settings or uses
+defaults on first launch. Changes stay in memory while saving is paused. Fix
+the file, then choose **Reload from file**. A successful reload replaces any
+temporary changes with the settings from disk and enables saving again.
+
+The default settings are shown below.
 
 ```properties
 enabled=true
@@ -108,7 +116,7 @@ without rebuilding chunks each frame; crossing section boundaries or changing th
 ownership settings can trigger a normal asynchronous terrain refresh. A very busy
 chunk rebuild may delay the start of an event animation.
 
-Sodium 0.6 was tested with Iris and shaders disabled. Active shader
-packs, custom model-data-dependent models and other renderer implementations
-need separate verification. If a shader pack already waves crops, disable
-`matureCropSway` to avoid combining wind effects.
+We tested Fabric and NeoForge with Sodium, Iris and Complementary Reimagined
+on the High profile. Other packs and custom renderers may behave differently.
+If your shader pack already waves crops, set `matureCropSway=false` to avoid
+combining wind effects.

@@ -11,6 +11,7 @@ import org.bmp.satisfying_harvest.config.HarvestConfig;
 
 public final class HarvestConfigScreen extends Screen {
     private final Screen parent;
+    private boolean changed;
 
     public HarvestConfigScreen(Screen parent) {
         super(Component.translatable("screen.satisfyingharvest.title"));
@@ -30,10 +31,12 @@ public final class HarvestConfigScreen extends Screen {
         addRenderableWidget(Button.builder(intensityLabel(), button -> {
             HarvestConfig.Intensity[] values = HarvestConfig.Intensity.values();
             config.intensity = values[(config.intensity.ordinal() + 1) % values.length];
+            changed = true;
             button.setMessage(intensityLabel());
         }).bounds(width / 2 - 140, top + 144, 280, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("screen.satisfyingharvest.reload"), button -> {
             HarvestClient.reload();
+            if (HarvestClient.canSaveConfig()) changed = false;
             rebuildWidgets();
         }).bounds(width / 2 - 140, top + 176, 136, 20).build());
         addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose())
@@ -43,6 +46,7 @@ public final class HarvestConfigScreen extends Screen {
     private void toggle(String key, BooleanSupplier getter, Consumer<Boolean> setter, int y) {
         addRenderableWidget(Button.builder(toggleLabel(key, getter.getAsBoolean()), button -> {
             setter.accept(!getter.getAsBoolean());
+            changed = true;
             button.setMessage(toggleLabel(key, getter.getAsBoolean()));
         }).bounds(width / 2 - 140, y, 280, 20).build());
     }
@@ -60,12 +64,15 @@ public final class HarvestConfigScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, title, width / 2, Math.max(12, (height - 224) / 2 - 20), 0xFFFFFF);
+        boolean loaded = HarvestClient.canSaveConfig();
+        Component heading = loaded ? title : Component.translatable("screen.satisfyingharvest.read_error");
+        graphics.drawCenteredString(font, heading, width / 2, Math.max(12, (height - 224) / 2 - 20),
+                loaded ? 0xFFFFFF : 0xFFAA55);
     }
 
     @Override
     public void onClose() {
-        HarvestClient.save();
+        if (changed) HarvestClient.save();
         minecraft.setScreen(parent);
     }
 }

@@ -95,6 +95,14 @@ The October 2026 development runs covered Fabric and NeoForge with the default
 renderer and Sodium 0.6.13 with Iris (shaders disabled). Fabric also exercised
 Harvest with Ease, RightClickHarvest and Actually Harvest in separate runs.
 Tall-plant probes checked canopy emission and ground-level planting particles.
-These checks used local development clients. Dedicated servers, active shader
-packs, third-party harvest mods on NeoForge and production launcher installs
-still need verification.
+
+For 1.0.1, both development clients ran Complementary Reimagined r5.6.1
+(High) with Sodium 0.6.13 and Iris (Fabric 1.8.8, NeoForge 1.8.12).
+The local scenario queried `IrisApi.isShaderPackInUse()` at each stage, checked
+live crop models and particle heights, and captured field and harvest frames.
+It also exercised the F8 read warning, failed reload, file protection and
+recovery. Fabric Loom needed the JCPP, ANTLR and GLSL transformer libraries
+from the Iris JAR on the development runtime classpath.
+
+Dedicated servers, other shader packs, third-party harvesting mods on NeoForge
+and production launcher installs still need verification.

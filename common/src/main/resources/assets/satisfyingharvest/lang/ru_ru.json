@@ -2,6 +2,7 @@
   "key.satisfyingharvest.config": "Открыть настройки эффектов",
   "key.categories.satisfyingharvest": "Satisfying Harvest",
   "screen.satisfyingharvest.title": "Satisfying Harvest",
+  "screen.satisfyingharvest.read_error": "Ошибка чтения. Сохранение отключено.",
   "screen.satisfyingharvest.reload": "Загрузить из файла",
   "option.satisfyingharvest.enabled": "Все эффекты",
   "option.satisfyingharvest.planting": "Посадка",

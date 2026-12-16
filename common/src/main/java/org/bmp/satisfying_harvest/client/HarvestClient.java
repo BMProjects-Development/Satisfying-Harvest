@@ -32,6 +32,7 @@ public final class HarvestClient {
     private static int eventDensity = 1;
     private static HarvestConfig config = new HarvestConfig();
     private static Path configPath;
+    private static boolean configLoaded;
     private static ClientLevel activeLevel;
     private static EffectBudget budget = new EffectBudget();
     private static long clock;
@@ -39,19 +40,24 @@ public final class HarvestClient {
     private HarvestClient() {}
     public static void init(Path directory) {
         configPath = directory.resolve(Constants.MOD_ID + ".properties");
+        config = new HarvestConfig();
         reload();
         Constants.LOG.info("Satisfying Harvest client animations ready");
     }
     public static HarvestConfig config() { return config; }
+    static boolean canSaveConfig() { return configLoaded; }
     public static long clock() { return clock; }
     public static void reload() {
-        try { config = HarvestConfig.load(configPath); }
-        catch (IOException | IllegalArgumentException exception) {
-            Constants.LOG.warn("Could not read {}; using default effects", configPath, exception);
-            config = new HarvestConfig();
+        try {
+            config = HarvestConfig.load(configPath);
+            configLoaded = true;
+        } catch (IOException | IllegalArgumentException exception) {
+            configLoaded = false;
+            Constants.LOG.warn("Could not read {}. Keeping current settings and pausing saves until reload.", configPath, exception);
         }
     }
     public static void save() {
+        if (!configLoaded) return;
         try { config.save(configPath); }
         catch (IOException exception) { Constants.LOG.error("Could not save {}", configPath, exception); }
     }

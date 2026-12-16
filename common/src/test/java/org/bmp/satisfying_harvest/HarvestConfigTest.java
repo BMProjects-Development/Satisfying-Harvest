@@ -2,6 +2,7 @@ package org.bmp.satisfying_harvest;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.bmp.satisfying_harvest.client.HarvestClient;
 import org.bmp.satisfying_harvest.config.HarvestConfig;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -9,6 +10,37 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HarvestConfigTest {
     @TempDir Path directory;
+
+    @Test void failedReloadPreservesSettingsAndBlocksWritesUntilRecovery() throws Exception {
+        Path path = directory.resolve("satisfyingharvest.properties");
+        Files.writeString(path, "enabled=false\nwindSpeed=1.7\n");
+        HarvestClient.init(directory);
+        HarvestConfig original = HarvestClient.config();
+        String broken = "enabled=true\nwindSpeed=\\uZZZZ\n";
+        Files.writeString(path, broken);
+        HarvestClient.reload();
+        assertSame(original, HarvestClient.config());
+        assertFalse(HarvestClient.config().enabled);
+        assertEquals(1.7, HarvestClient.config().windSpeed);
+        HarvestClient.save();
+        assertEquals(broken, Files.readString(path));
+
+        Files.writeString(path, "windSpeed=2.3\n");
+        HarvestClient.reload();
+        assertEquals(2.3, HarvestClient.config().windSpeed);
+        HarvestClient.config().growth = false;
+        HarvestClient.save();
+        assertFalse(HarvestConfig.load(path).growth);
+    }
+
+    @Test void unreadableConfigAtStartupDoesNotReplaceFileWithDefaults() throws Exception {
+        Path path = directory.resolve("satisfyingharvest.properties");
+        byte[] malformedUtf8 = {(byte) 0xc3, 0x28};
+        Files.write(path, malformedUtf8);
+        HarvestClient.init(directory);
+        HarvestClient.save();
+        assertArrayEquals(malformedUtf8, Files.readAllBytes(path));
+    }
 
     @Test void createsDefaultsAndRoundTripsAllOptions() throws Exception {
         Path path = directory.resolve("nested/client.properties");

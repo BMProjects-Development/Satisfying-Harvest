@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Locale;
@@ -54,8 +55,8 @@ public final class HarvestConfig {
 
     public static HarvestConfig load(Path path) throws IOException {
         HarvestConfig config = new HarvestConfig();
-        if (!Files.exists(path)) {
-            config.save(path);
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+            config.write(path, false);
             return config;
         }
         Properties properties = new Properties();
@@ -113,6 +114,10 @@ public final class HarvestConfig {
     }
 
     public void save(Path path) throws IOException {
+        write(path, true);
+    }
+
+    private void write(Path path, boolean replace) throws IOException {
         Files.createDirectories(path.toAbsolutePath().getParent());
         Properties properties = new Properties();
         properties.setProperty("enabled", Boolean.toString(enabled));
@@ -146,7 +151,8 @@ public final class HarvestConfig {
             try (Writer writer = Files.newBufferedWriter(temporary)) {
                 properties.store(writer, "Satisfying Harvest client animations. Intensity: LOW, NORMAL, HIGH (MEDIUM is also accepted).");
             }
-            Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            if (replace) Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            else Files.move(temporary, path);
         } finally {
             Files.deleteIfExists(temporary);
         }
