@@ -21,10 +21,13 @@ Fabric requires Fabric API. No texture pack or server installation is needed.
 
 ## Settings
 
-The existing **F8** screen controls the master switch, individual farming actions,
-and Low/Normal/High particle budgets. NeoForge also exposes it through the mod list.
-New animation and wind options live in `config/satisfyingharvest.properties`;
-use **Reload from file** on the existing screen after editing.
+Press **F8** to switch effects on or off and choose Low, Normal or High particle
+intensity. You can rebind the key in Controls. On NeoForge, you can also open
+the settings from the mod list.
+
+For a busy farm, try `performanceMode=true` and `animationDistance=12` in
+`config/satisfyingharvest.properties`. Press **F8** and choose **Reload from file**
+to apply the changes. The default settings are shown below.
 
 ```properties
 enabled=true
@@ -97,9 +100,7 @@ motion without wind bending.
 
 Right-click harvesting animates the young crop immediately; the mature model never
 returns. Unusual state-free growth, disconnected plant parts and special renderers
-may need an adapter. There is no measured “99%” coverage claim. See
-[compatibility and pack tags](harvesting-compatibility.md) and
-[the architecture](animation-architecture.md).
+may need an adapter. See [compatibility and pack tags](harvesting-compatibility.md).
 
 The nearest section window transfers at most 128 plants per section (64 in
 performance mode). Plants beyond this limit remain normal terrain. Geometry moves
@@ -107,8 +108,7 @@ without rebuilding chunks each frame; crossing section boundaries or changing th
 ownership settings can trigger a normal asynchronous terrain refresh. A very busy
 chunk rebuild may delay the start of an event animation.
 
-Sodium integration targets the 0.6 renderer for this game version. Check the
-[validation record](testing.md) for versions actually tested. Arbitrary shader
+Sodium 0.6 was tested with Iris and shaders disabled. Active shader
 packs, custom model-data-dependent models and other renderer implementations
 need separate verification. If a shader pack already waves crops, disable
 `matureCropSway` to avoid combining wind effects.

@@ -1,6 +1,6 @@
 # Right-click harvesting compatibility
 
-[English guide](en.md) · [Руководство](ru.md) · [Validation](testing.md)
+[English guide](en.md) · [Руководство](ru.md)
 
 Satisfying Harvest observes client input and server-confirmed block states. It
 never harvests crops, computes loot or sends custom gameplay packets. No
@@ -72,21 +72,17 @@ after data reloads. No tag pack is needed for automatically discovered plants.
 Mod authors can use `CropTraits.register(Block, CropTraits.Adapter)` for unusual
 maturity rules, growth order or rendering requirements.
 
-## Previously investigated harvesting implementations
+## Tested combinations
 
-The relevant source branches were inspected on 29 October 2026:
-
-| Mod | Source path | Relevant state change |
-| --- | --- | --- |
-| Harvest with Ease | [HarvestHandler, 1.21](https://github.com/Crystal-Nest/harvest-with-ease/blob/1.21/common/src/main/java/it/crystalnest/harvest_with_ease/handler/HarvestHandler.java) | Resets base crop age; tall upper blocks can be removed |
-| RightClickHarvest | [RightClickHarvest, 1.21.1](https://github.com/JamCoreModding/right-click-harvest/blob/1.21.1/common/src/main/java/io/github/jamalam360/rightclickharvest/RightClickHarvest.java) | Resets crop age; area harvest updates neighbours |
-| Actually Harvest | [HarvestEventHandler, 1.21.1](https://github.com/wendall911/ActuallyHarvest/blob/1.21.1/Common/src/main/java/actuallyharvest/event/HarvestEventHandler.java) | Sets the configured replant state or removes the crop |
-
-Source inspection is distinct from runtime testing; see the validation record.
+On Fabric, the right-click effect was tested separately with Harvest with Ease,
+RightClickHarvest and Actually Harvest. Install just one of these if you want
+right-click harvesting for ordinary crops. On NeoForge, the reset effect was
+tested with simulated block updates. Third-party harvesting mods on NeoForge
+still need in-game checks.
 
 ## Limits
 
-- There is no measured “99%” compatibility claim. Custom growth with no observable
+- Custom growth with no observable
   block-state change cannot be detected. Unusual property names or harvest
   thresholds outside `CropBlock` may need a tag or adapter.
 - Shared roots connect vertically adjacent plant parts. Disconnected structures and
@@ -99,9 +95,3 @@ Source inspection is distinct from runtime testing; see the validation record.
   without a local input hint, appears as destruction and planting. Direct resets
   do not need an input hint. Failed actions produce no confirmed event.
 - Other mods can emit their own particles; this mod's budgets cannot limit them.
-
-Сбор по ПКМ по-прежнему предоставляет другой мод. Добавлены автоматическое
-распознавание обычных модовых культур, общий корень высоких растений и отклик
-стеблей. Зрелая модель после сбора не возвращается. Необычные свойства роста,
-раздельно расположенные части и специальные рендереры могут требовать отдельного адаптера;
-покрытие «99%» без проверки конкретных модов не заявляется.

@@ -20,10 +20,11 @@ bin/
 **/run/
 **/runs/
 /run-*/
-/logs/
-/crash-reports/
-/screenshots/
+logs/
+crash-reports/
+screenshots/
 *.log
+*.log.gz
 hs_err_pid*
 replay_pid*
 *.hprof

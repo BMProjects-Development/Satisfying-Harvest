@@ -1,6 +1,11 @@
-name: Build
+name: Build and release
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -8,16 +13,67 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      checksum: ${{ steps.verify.outputs.checksum }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Test release logic and validate version
+        run: |
+          node --test .github/scripts/release.test.mjs
+          node .github/scripts/release.mjs check
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - name: Build, test and package
-        run: bash ./gradlew build releaseBundle --no-daemon
-      - uses: actions/upload-artifact@v4
+          cache: gradle
+      - name: Build, test and package both loaders
+        run: bash ./gradlew --no-daemon build releaseBundle
+      - name: Check release files
+        id: verify
+        run: node .github/scripts/release.mjs verify
+      - uses: actions/upload-artifact@v7
         with:
           name: satisfyingharvest
-          path: build/distributions/*.zip
+          path: |
+            build/release/*.jar
+            build/distributions/*.zip
           if-no-files-found: error
+
+  publish:
+    needs: build
+    if: >-
+      github.event_name == 'push' && !github.event.deleted &&
+      github.repository == 'BMProjects-Development/Satisfying-Harvest' &&
+      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+       startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: satisfyingharvest-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v8
+        with:
+          name: satisfyingharvest
+          path: build
+      - name: Publish tested files on GitHub and CurseForge
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          EXPECTED_CHECKSUM: ${{ needs.build.outputs.checksum }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: node .github/scripts/release.mjs publish
