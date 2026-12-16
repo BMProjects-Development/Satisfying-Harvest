@@ -132,17 +132,29 @@ test('CurseForge multipart requests use the right client loader and dependencies
   });
   for (const loader of ['Fabric', 'NeoForge']) {
     const mock = t.mock.method(globalThis, 'fetch', async (url, options) => {
-      assert.equal(url, 'https://minecraft.curseforge.com/api/projects/1857979/upload-file');
       assert.equal(options.headers['X-Api-Token'], 'example');
+      if (url.endsWith('/game/version-types')) return Response.json([
+        { id: 1, slug: 'minecraft-1-21' }, { id: 2, slug: 'modloader' }, { id: 3, slug: 'environment' },
+      ]);
+      if (url.endsWith('/game/versions')) return Response.json([
+        { id: 10, name: '1.21.1', gameVersionTypeID: 1 },
+        { id: 20, name: 'Fabric', gameVersionTypeID: 2 },
+        { id: 21, name: 'NeoForge', gameVersionTypeID: 2 },
+        { id: 30, name: 'Client', gameVersionTypeID: 3 },
+        { id: 31, name: 'Server', gameVersionTypeID: 3 },
+      ]);
+      assert.equal(url, 'https://minecraft.curseforge.com/api/projects/1857979/upload-file');
       assert.equal(options.body.get('file').name, meta.jars[loader]);
       const info = JSON.parse(options.body.get('metadata'));
-      assert.deepEqual(info.gameVersionNames, ['1.21.1', loader, 'Client']);
-      assert.deepEqual(info.relations.projects, loader === 'Fabric'
-        ? [{ slug: 'fabric-api', type: 'requiredDependency' }] : []);
+      assert.deepEqual(info.gameVersions, [10, loader === 'Fabric' ? 20 : 21, 30]);
+      assert.deepEqual(info.relations, loader === 'Fabric'
+        ? { projects: [{ slug: 'fabric-api', type: 'requiredDependency' }] } : undefined);
       assert.equal(info.changelog, meta.notes);
       return Response.json({ id: 123 });
     });
     assert.equal(await upload(loader, meta, files.get(meta.jars[loader])), 123);
     mock.mock.restore();
   }
+  t.mock.method(globalThis, 'fetch', async () => new Response('Bad metadata for example', { status: 400 }));
+  await assert.rejects(upload('NeoForge', meta, files.get(meta.jars.NeoForge)), /HTTP 400: Bad metadata for \[redacted\]/);
 });

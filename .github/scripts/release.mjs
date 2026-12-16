@@ -69,25 +69,43 @@ async function github(method, path, data) {
   if (response.status !== 204) return response.json();
 }
 
-export async function upload(loader, meta, bytes) {
+async function curseRequest(endpoint, body) {
   const token = process.env.CURSEFORGE_TOKEN;
   assert(token, 'Missing repository secret CURSEFORGE_TOKEN');
+  const response = await fetch(`https://minecraft.curseforge.com/api/${endpoint}`, {
+    method: body ? 'POST' : 'GET', headers: { 'X-Api-Token': token }, body,
+    redirect: 'error', signal: AbortSignal.timeout(120_000),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).replaceAll(token, '[redacted]').replace(/\s+/g, ' ').slice(0, 400);
+    throw new Error(`CurseForge ${endpoint} returned HTTP ${response.status}: ${detail}`);
+  }
+  return response.json();
+}
+
+async function gameVersions(minecraft, loader) {
+  const [versions, types] = await Promise.all([curseRequest('game/versions'), curseRequest('game/version-types')]);
+  function resolve(category, name) {
+    const typeIds = types.filter(t => t.slug.toLowerCase().startsWith(category)).map(t => t.id);
+    const matches = versions.filter(v => v.name === name && typeIds.includes(v.gameVersionTypeID));
+    assert.equal(matches.length, 1, `Cannot uniquely resolve CurseForge ${category} ${name}`);
+    return matches[0].id;
+  }
+  return [resolve('minecraft', minecraft), resolve('modloader', loader), resolve('environment', 'Client')];
+}
+
+export async function upload(loader, meta, bytes) {
   const form = new FormData();
   form.set('metadata', JSON.stringify({
     displayName: `${meta.title} – ${loader}`,
     changelog: meta.notes,
     changelogType: 'markdown',
-    gameVersionNames: [meta.minecraft, loader, 'Client'],
+    gameVersions: await gameVersions(meta.minecraft, loader),
     releaseType: meta.prerelease ? (/-(alpha|dev)/i.test(meta.version) ? 'alpha' : 'beta') : 'release',
-    relations: { projects: loader === 'Fabric' ? [{ slug: 'fabric-api', type: 'requiredDependency' }] : [] },
+    relations: loader === 'Fabric' ? { projects: [{ slug: 'fabric-api', type: 'requiredDependency' }] } : undefined,
   }));
   form.set('file', new Blob([bytes], { type: 'application/java-archive' }), meta.jars[loader]);
-  const response = await fetch(`https://minecraft.curseforge.com/api/projects/${curseProject}/upload-file`, {
-    method: 'POST', headers: { 'X-Api-Token': token }, body: form,
-    redirect: 'error', signal: AbortSignal.timeout(120_000),
-  });
-  assert(response.ok, `CurseForge ${loader} returned HTTP ${response.status}`);
-  const { id } = await response.json();
+  const { id } = await curseRequest(`projects/${curseProject}/upload-file`, form);
   assert(Number.isSafeInteger(id) && id > 0, 'Missing CurseForge file ID');
   return id;
 }
