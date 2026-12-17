@@ -20,16 +20,18 @@ result. Explicit `register(Block, Adapter)` registrations take precedence.
 ## Geometry ownership
 
 The normal section compiler collects eligible baked models and omits their static
-geometry. Position and model-render hooks preserve Fabric Indigo's `renderBatched`
-interception. NeoForge has a separate hook for its compile overload. Batches travel
-with `VisibilitySet` to `CompiledSection`; `RenderSection.setCompiled` publishes
-only the batch whose buffers were uploaded. Cancelled builds cannot activate a
+geometry. On Fabric 1.21.5 through 1.21.11, a MixinExtras wrapper delegates
+unowned blocks to Indigo's render-shape redirect. NeoForge uses its compile
+overload. Batches travel with `VisibilitySet` to `CompiledSection` or, from
+1.21.6, `SectionMesh`. Only the batch whose buffers were uploaded becomes
+active in `setCompiled` or `setSectionMesh`. Cancelled builds cannot activate a
 second dynamic copy. Recycling removes ownership before moving a section.
 
 Optional Sodium mixins collect batches in `BuiltSectionInfo.Builder.build` and
 publish them from `RenderSection.setInfo` with the installed mesh. There is no
-compile-time Sodium dependency. These hooks target the Sodium 0.6 implementation
-for this game version; other renderer architectures need their own integration.
+compile-time Sodium dependency. These hooks target the Sodium 0.6 pipeline.
+The plugin checks the required classes and methods as a group. If the check
+fails, terrain stays with Sodium and dynamic geometry may be unavailable.
 
 An owned position draws its current eligible block state, with cached replacement
 models during mesh rebuilds. Harvest animation never restores a mature model;
@@ -39,6 +41,9 @@ Custom-renderer models, block entities, solid occluding models and tagged static
 crops retain terrain ownership. Static fruits receive event feedback through
 nearby stems and confirmed stem attachment changes.
 
+From 1.21.9 the extraction pass records crop data in reusable arrays attached
+to the level render state. The submission pass reads that frame without
+accessing the next frame's world. Older versions render directly.
 The world pass uses the dynamic cutout block sheet after the camera matrix is
 installed. Vertices remain camera-relative, including with Iris. It preserves
 textures, tint, deterministic model variants and world light. Quads are cached per

@@ -15,6 +15,16 @@ stay the same.
 
 ## Get started
 
+**1.0.2 is client-only** on Fabric and NeoForge. Each loader has a separate file for each release below.
+
+| Minecraft Java Edition | Java | Loaders |
+| --- | --- | --- |
+| 1.21.1 through 1.21.11 (all eleven patches) | 21 | Fabric, NeoForge |
+| 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 | 25 | Fabric, NeoForge |
+
+See the [exact loader and API builds](gradle/targets.json). Some Minecraft
+releases have only beta builds of NeoForge. Fabric Loader 0.20.1 or later is required.
+
 1. Download **one** JAR for your Minecraft version and loader. Choose the file
    marked `fabric` or `neoforge` and skip files ending in `-sources.jar`.
 2. Put it in your client's `mods` folder. On Fabric, install
@@ -27,10 +37,26 @@ Already using a right-click harvesting mod? Satisfying Harvest animates the
 young plant as it springs back after picking. The harvesting mechanic comes
 from the other mod. See [compatible plants and limitations](docs/harvesting-compatibility.md).
 
+## Build from source
+
+Install Node.js 24 and JDK 25. Set `JAVA_HOME` to JDK 25 and make JDK 21
+available to Gradle for the 1.21.x toolchain. From a checkout run
+
+```sh
+bash ./gradlew -Pmc=1.21.1 releaseBundle
+```
+
+On Windows use `gradlew.bat "-Pmc=1.21.1" releaseBundle`. Replace the game
+version as needed. The task tests the shared code and puts both loaders' files
+in `build/release/<mc>/` and the player ZIP in `build/distributions/`.
+Use `-Ploader=fabric` or `-Ploader=neoforge` to work on one loader.
+Run [Build and release](https://github.com/BMProjects-Development/Satisfying-Harvest/actions/workflows/build.yml)
+to build the entire matrix. Only a matching release tag can publish tested files.
+
 ## Help and feedback
 
 [Report an issue](https://github.com/BMProjects-Development/Satisfying-Harvest/issues)
 with your Minecraft version, loader, mod version and steps to reproduce it.
 For visual issues, include a clip or screenshot and mention any shaders or rendering mods.
 
-[Changelog](changelogs/README.md) · [Building and contributing](https://github.com/BMProjects-Development/Satisfying-Harvest/blob/main/.github/CONTRIBUTING.md) · [License](LICENSE.txt)
+[Changelog](changelogs/README.md) · [Architecture](docs/animation-architecture.md) · [Testing](docs/testing.md) · [Releasing](docs/releasing.md) · [License](LICENSE.txt)

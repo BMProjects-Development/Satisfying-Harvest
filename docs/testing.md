@@ -1,54 +1,6 @@
-# Building and testing
+# Testing Satisfying Harvest
 
-Use JDK 21 and the checked-in Gradle wrapper. Exact dependency versions are in
-`gradle.properties`; the modules are `common`, `fabric` and `neoforge`.
-
-```shell
-bash ./gradlew clean build releaseBundle
-bash ./gradlew :fabric:runClient
-bash ./gradlew :neoforge:runClient
-```
-
-On Windows use `gradlew.bat`. Set `JAVA_HOME` to JDK 21. The two playable
-JARs and their source archives are in `build/release/`. The player ZIP in
-`build/distributions/` contains the playable files under `mods/<loader>/`,
-the README, GIFs, license, player guides and changelogs.
-
-For the event pipeline, crop adapters and mesh ownership rules, see the
-[rendering architecture](../docs/animation-architecture.md). The common JUnit tests
-cover crop detection, tall plants, animation curves, configuration, event
-ordering, duplicate suppression and particle budgets. Renderer changes also
-need in-game checks.
-
-## Releases
-
-1. Set `version` in `gradle.properties` (for example `1.0.1` or `1.1.0-beta.1`).
-   Add `changelogs/<version>.md` and update [the index](../changelogs/README.md).
-   Use self-contained Markdown because both platforms display the same notes.
-2. Run the Gradle build above. With Node.js 24, run `node --test .github/scripts/release.test.mjs`
-   and `node .github/scripts/release.mjs verify` to check the release locally.
-3. Push to the default branch or push a matching tag such as `v1.0.1`. Either
-   trigger publishes after tests pass. Other branches, pull requests and
-   **Run workflow** only build and upload an Actions artifact.
-
-GitHub Actions uses its built-in token to stage five tested files in a draft.
-A push with the same version refreshes that GitHub release and moves its tag
-to the tested commit. Earlier versions and prereleases cannot take the Latest
-label from a newer stable release. Keep GitHub release immutability disabled
-if you need same-version updates.
-
-CurseForge project [1857979](https://www.curseforge.com/minecraft/mc-mods/satisfying-harvest)
-uses the author upload token stored as the repository Actions secret
-`CURSEFORGE_TOKEN`. Each loader gets one client JAR per Minecraft and mod version.
-Fabric declares Fabric API as required. **Bump the version for changes to the
-playable JARs.** The two manual 1.0.0 uploads are already recorded.
-
-If a job fails, check the Actions summary. Rerun failed jobs while the branch
-or tag still points to the same commit. A failed GitHub asset upload leaves
-a draft. The workflow records accepted CurseForge file IDs in a hidden release
-comment, so keep that comment when editing notes. If the connection dropped
-during an upload or before its ID was saved, check the project's files before
-retrying. CurseForge moderation can delay visibility.
+See [build instructions](../README.md#build-from-source) and [the release process](releasing.md).
 
 ## In-game acceptance checklist
 
@@ -89,7 +41,7 @@ Record frame time distributions with effects on/off under the same camera, field
 weather, settings and hardware before making performance claims. A capped FPS
 snapshot from a smoke scenario is only a coarse regression signal.
 
-## Prior in-game checks
+## Historical checks (before 1.0.2)
 
 The October 2026 development runs covered Fabric and NeoForge with the default
 renderer and Sodium 0.6.13 with Iris (shaders disabled). Fabric also exercised
@@ -104,5 +56,5 @@ It also exercised the F8 read warning, failed reload, file protection and
 recovery. Fabric Loom needed the JCPP, ANTLR and GLSL transformer libraries
 from the Iris JAR on the development runtime classpath.
 
-Dedicated servers, other shader packs, third-party harvesting mods on NeoForge
-and production launcher installs still need verification.
+At that time, dedicated servers, other shader packs, third-party harvesting mods on NeoForge
+and production launcher installs still needed verification.

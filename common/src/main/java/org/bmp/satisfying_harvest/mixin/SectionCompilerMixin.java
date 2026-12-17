@@ -41,8 +41,14 @@ public abstract class SectionCompilerMixin {
         CropRenderer.buildingPosition(position);
         return position;
     }
-    // Decide only whether this compiler emits the model. The actual BlockState is never modified.
-    // Leaving renderBatched untouched also preserves Fabric Indigo's redirect.
+    // Indigo 1.21.5–1.21.11 emits geometry from its own redirect. Wrap it so
+    // only owned positions skip that call, leaving every other renderer intact.
+    //#if indigo
+    //| @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = COMPILE, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getRenderShape()Lnet/minecraft/world/level/block/RenderShape;"))
+    //| private RenderShape satisfyingharvest$capture(BlockState state, com.llamalad7.mixinextras.injector.wrapoperation.Operation<RenderShape> original) {
+        //| return CropRenderer.captureCurrent(state, blockRenderer) ? RenderShape.INVISIBLE : original.call(state);
+    //| }
+    //#else
     @Redirect(method = COMPILE, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getRenderShape()Lnet/minecraft/world/level/block/RenderShape;"))
     private RenderShape satisfyingharvest$capture(BlockState state) {
         RenderShape shape = state.getRenderShape();
@@ -53,6 +59,7 @@ public abstract class SectionCompilerMixin {
         return CropRenderer.captureCurrent(state, blockRenderer) ? RenderShape.INVISIBLE : shape;
         //#endif
     }
+    //#endif
     @Inject(method = COMPILE, at = @At("RETURN"))
     private void satisfyingharvest$finish(CallbackInfoReturnable<SectionCompiler.Results> ci) {
         SectionCompiler.Results result = ci.getReturnValue();

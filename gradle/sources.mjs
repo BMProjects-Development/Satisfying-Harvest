@@ -8,6 +8,16 @@ assert(Object.hasOwn(targets, version) && ['fabric', 'neoforge'].includes(loader
 assert(['main', 'test'].includes(kind));
 assert.equal(relative('.', output).replaceAll('\\', '/'), `${loader}/build/${version}/generated/${kind}`);
 const since = min => version.localeCompare(min, 'en', { numeric: true }) >= 0;
+const flags = {
+    fabric: loader === 'fabric',
+    neoforge: loader === 'neoforge',
+    indigo: loader === 'fabric' && since('1.21.5') && !since('26.1'),
+};
+function enabled(condition) {
+    if (Object.hasOwn(flags, condition)) return flags[condition];
+    assert(Object.hasOwn(targets, condition), `Unknown condition: ${condition}`);
+    return since(condition);
+}
 
 // One-to-one Mojang renames. Changes in behaviour live next to their call sites.
 const names = {};
@@ -43,8 +53,7 @@ function generate(source) {
             if (command === 'endif') {
                 active = stack.pop().parent;
             } else {
-                const pass = command === 'else' || (['fabric', 'neoforge'].includes(condition)
-                    ? condition === loader : since(condition));
+                const pass = command === 'else' || enabled(condition);
                 active = frame.parent && !frame.taken && pass;
                 frame.taken ||= pass;
             }
