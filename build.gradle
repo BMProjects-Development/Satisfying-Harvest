@@ -1,30 +1,85 @@
-plugins {
-    id 'base'
-    id 'fabric-loom' version '1.7.4' apply false
-    id 'net.neoforged.moddev' version '0.1.110' apply false
+import groovy.json.JsonSlurper
+
+plugins { id 'base' }
+def targets = new JsonSlurper().parse(file('gradle/targets.json'))
+ext.mc = providers.gradleProperty('mc').getOrElse('1.21.1')
+ext.target = targets[mc]
+if (!target) throw new GradleException("Unknown Minecraft version ${mc}")
+ext.modern = target.java == 25
+subprojects {
+    apply plugin: 'java-library'
+    layout.buildDirectory.set(file("build/${mc}"))
+    base.archivesName = "${mod_id}-${name}-${mc}"
+    java {
+        toolchain.languageVersion = JavaLanguageVersion.of(target.java)
+        withSourcesJar()
+    }
+    repositories { mavenCentral() }
+    ['main', 'test'].each { kind ->
+        if (kind == 'test' && project.name != 'fabric') return
+        def generated = layout.buildDirectory.dir("generated/${kind}")
+        def generate = tasks.register("prepare${kind.capitalize()}Sources", Exec) {
+            inputs.property('minecraft', mc)
+            inputs.files(rootProject.file('gradle/sources.mjs'), rootProject.file('gradle/targets.json'))
+            inputs.dir(rootProject.file("common/src/${kind}/java"))
+            if (kind == 'main') inputs.dir(project.file('src/main/java'))
+            outputs.dir(generated)
+            workingDir rootProject.projectDir
+            commandLine 'node', 'gradle/sources.mjs', mc, project.name, kind, generated.get().asFile
+        }
+        sourceSets[kind].java.setSrcDirs([generate])
+    }
+
+    sourceSets.main.resources.srcDir rootProject.file('common/src/main/resources')
+    tasks.withType(AbstractArchiveTask).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    tasks.withType(Jar).configureEach { from(rootProject.file('LICENSE.txt')) }
+    processResources {
+        def props = [frame_mixins: (modern || mc.tokenize('.').last().toInteger() >= 9)
+                ? '"CropFrameMixin", "CropExtractionMixin", "ParticleResourcesAccessor",' : '', version: project.version, minecraft_version: mc, java_version: target.java,
+            minecraft_version_range: "[${mc}]", mod_id: mod_id, mod_author: mod_author,
+            mod_name: mod_name, description: mod_description, license: license,
+            fabric_loader_version: fabric_loader_version, neoforge_version: target.neo,
+            neoforge_loader_version_range: '[4,)']
+        inputs.properties(props)
+        filesMatching(['fabric.mod.json', 'META-INF/neoforge.mods.toml', '*.mixins.json']) { expand props }
+    }
 }
 
-def loaders = ['fabric', 'neoforge']
-def notes = file("changelogs/${version}.md")
 
+
+def loaders = subprojects.collect { it.name }.sort()
 tasks.register('stageRelease', Sync) {
-    dependsOn ':common:check', ':fabric:build', ':neoforge:build'
-    into layout.buildDirectory.dir('release')
-    inputs.file(notes)
-    doFirst {
-        if (!notes.getText('UTF-8').trim()) {
-            throw new GradleException("Empty release notes: ${notes}")
-        }
-    }
+    dependsOn subprojects.collect { it.tasks.named('build') }
+    into layout.buildDirectory.dir("release/${mc}")
     loaders.each { loader ->
-        def stem = "${mod_id}-${loader}-${minecraft_version}-${version}"
-        from("${loader}/build/libs") {
-            include "${stem}.jar", "${stem}-sources.jar"
-        }
-        doFirst {
-            ["${stem}.jar", "${stem}-sources.jar"].each { name ->
-                if (!file("${loader}/build/libs/${name}").length()) {
-                    throw new GradleException("Missing or empty release artifact: ${name}")
+        def stem = "${mod_id}-${loader}-${mc}-${version}"
+        from("${loader}/build/${mc}/libs") { include "${stem}.jar", "${stem}-sources.jar" }
+        doLast {
+            def artifact = new File(destinationDir, "${stem}.jar")
+            assert new File(destinationDir, "${stem}-sources.jar").length()
+            new java.util.zip.ZipFile(artifact).withCloseable { jar ->
+                assert !jar.entries().any { it.name.contains('/smoke/') }
+                def read = { path -> jar.getInputStream(jar.getEntry(path)).bytes }
+                def icon = "assets/${mod_id}/icon.png"
+                assert read(icon) == file("common/src/main/resources/${icon}").bytes
+                def mixins = new JsonSlurper().parse(read("${mod_id}.mixins.json"))
+                assert !mixins.mixins && !mixins.server && mixins.client
+                mixins.client.each { mixin ->
+                    assert !mixin.contains('smoke')
+                    assert jar.getEntry((mixins.package + '.' + mixin).replace('.', '/') + '.class')
+                }
+                assert jar.getEntry('org/bmp/satisfying_harvest/Satisfying_harvest.class')
+                if (loader == 'fabric') {
+                    def mod = new JsonSlurper().parse(read('fabric.mod.json'))
+                    assert mod.icon == icon && mod.environment == 'client' && mod.version == project.version
+                    assert mod.depends.minecraft == mc && mod.depends['fabric-api']
+                } else {
+                    def toml = new String(read('META-INF/neoforge.mods.toml'), 'UTF-8')
+                    assert toml.contains("logoFile = \"${icon}\"") && toml.contains("version = \"${project.version}\"")
+                    assert toml.contains("versionRange = \"[${mc}]\"") && toml.contains('side = "CLIENT"')
                 }
             }
         }
@@ -33,20 +88,17 @@ tasks.register('stageRelease', Sync) {
 
 tasks.register('releaseBundle', Zip) {
     dependsOn 'stageRelease'
-    archiveFileName = "${mod_id}-${minecraft_version}-${version}.zip"
+    archiveFileName = "${mod_id}-${mc}-${version}.zip"
     destinationDirectory = layout.buildDirectory.dir('distributions')
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     loaders.each { loader ->
-        from(layout.buildDirectory.dir('release')) {
-            include "${mod_id}-${loader}-${minecraft_version}-${version}.jar"
+        from(layout.buildDirectory.dir("release/${mc}")) {
+            include "${mod_id}-${loader}-${mc}-${version}.jar"
             into "mods/${loader}"
         }
     }
-    from('docs') {
-        include 'en.md', 'ru.md', 'harvesting-compatibility.md', 'media/*.gif'
-        into 'docs'
-    }
+    from('docs') { into 'docs' }
     from('changelogs') { include '*.md'; into 'changelogs' }
     from('README.md', 'LICENSE.txt')
 }

@@ -6,6 +6,7 @@
   "description": "${description}",
   "authors": ["${mod_author}"],
   "license": "${license}",
+  "icon": "assets/satisfyingharvest/icon.png",
   "environment": "client",
   "entrypoints": {"client": ["org.bmp.satisfying_harvest.Satisfying_harvest"]},
   "mixins": ["${mod_id}.mixins.json"],

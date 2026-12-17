@@ -13,7 +13,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LevelChunk.class)
 public abstract class LevelChunkMixin {
     @Inject(method = "setBlockState", at = @At("RETURN"))
-    private void satisfyingharvest$changed(BlockPos position, BlockState state, boolean moving, CallbackInfoReturnable<BlockState> callback) {
+    private void satisfyingharvest$changed(BlockPos position, BlockState state,
+            //#if 1.21.5
+            //| int flags,
+            //#else
+            boolean moving,
+            //#endif
+            CallbackInfoReturnable<BlockState> callback) {
         if (((LevelChunk) (Object) this).getLevel() instanceof ClientLevel level) {
             HarvestClient.blockChanged(level, position, callback.getReturnValue(), state);
         }

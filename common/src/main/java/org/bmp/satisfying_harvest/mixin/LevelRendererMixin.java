@@ -1,43 +1,74 @@
 package org.bmp.satisfying_harvest.mixin;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.core.BlockPos;
-import org.bmp.satisfying_harvest.client.HarvestClient;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Final;
-import net.minecraft.client.DeltaTracker;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.culling.Frustum;
 import org.bmp.satisfying_harvest.client.CropRenderer;
+import org.bmp.satisfying_harvest.client.CropVertices;
+import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+//#if 1.21.9
+//#if 26.1
+//| import net.minecraft.client.renderer.state.level.LevelRenderState;
+//#else
+//| import net.minecraft.client.renderer.state.LevelRenderState;
+//#endif
+//#if 26.2
+//| import net.minecraft.client.renderer.SubmitNodeCollector;
+//#else
+//| import net.minecraft.client.renderer.SubmitNodeStorage;
+//#endif
+//#else
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.client.renderer.MultiBufferSource;
 import org.joml.Matrix4f;
+//#endif
 
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
-    @Shadow @Final private RenderBuffers renderBuffers;
+    //#if 1.21.9
+    //| @Inject(method = "submitBlockEntities", at = @At("HEAD"))
+    //| private void satisfyingharvest$submit(PoseStack pose, LevelRenderState state,
+            //#if 26.2
+            //| SubmitNodeCollector nodes, CallbackInfo ci) {
+            //| var layer = net.minecraft.client.renderer.rendertype.RenderTypes.cutoutMovingBlock();
+            //#else
+            //| SubmitNodeStorage nodes, CallbackInfo ci) {
+            //| var layer = Sheets.cutoutBlockSheet();
+            //#endif
+        //| CropVertices stream = ((CropVertices.Owner) (Object) state).satisfyingharvest$vertices();
+        //| if (!stream.isEmpty()) nodes.submitCustomGeometry(pose, layer, (matrix, consumer) -> stream.draw(consumer));
+    //| }
+    //#else
     @Shadow private Frustum cullingFrustum;
+    @Unique private final CropVertices satisfyingharvest$stream = new CropVertices();
 
-    // RenderSystem keeps its original names in the distributed Minecraft client.
+    //#if 1.21.2
+    //| @Inject(method = "renderBlockEntities", at = @At("HEAD"))
+    //| private void satisfyingharvest$render(PoseStack pose, MultiBufferSource.BufferSource buffers,
+            //| MultiBufferSource.BufferSource crumbling, Camera camera, float partialTick, CallbackInfo ci) {
+    //#else
+    @Shadow @Final private RenderBuffers renderBuffers;
     @Inject(method = "renderLevel", at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/systems/RenderSystem;applyModelViewMatrix()V",
             remap = false, ordinal = 0, shift = At.Shift.AFTER))
     private void satisfyingharvest$render(DeltaTracker delta, boolean outline, Camera camera, GameRenderer renderer,
-                                         LightTexture light, Matrix4f view, Matrix4f projection, CallbackInfo ci) {
-        CropRenderer.render(camera, cullingFrustum, renderBuffers.bufferSource(), delta.getGameTimeDeltaPartialTick(false));
-        renderBuffers.bufferSource().endBatch(Sheets.cutoutBlockSheet());
-    }
-    @Inject(method = "levelEvent", at = @At("TAIL"))
-    private void satisfyingharvest$boneMeal(int event, BlockPos position, int data, CallbackInfo callback) {
-        if (event == 1505 && Minecraft.getInstance().level != null) {
-            HarvestClient.boneMeal(Minecraft.getInstance().level, position);
+            net.minecraft.client.renderer.LightTexture light, Matrix4f view, Matrix4f projection, CallbackInfo ci) {
+        var buffers = renderBuffers.bufferSource();
+        float partialTick = delta.getGameTimeDeltaPartialTick(false);
+    //#endif
+        satisfyingharvest$stream.clear();
+        CropRenderer.render(camera, cullingFrustum, satisfyingharvest$stream, partialTick);
+        if (!satisfyingharvest$stream.isEmpty()) {
+            satisfyingharvest$stream.draw(buffers.getBuffer(Sheets.cutoutBlockSheet()));
+            buffers.endBatch(Sheets.cutoutBlockSheet());
         }
     }
+    //#endif
 }

@@ -1,6 +1,12 @@
 package org.bmp.satisfying_harvest.mixin.sodium;
 
+//#if 26.1
+//| import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+//#elif 1.21.5
+//| import net.minecraft.client.renderer.block.model.BlockStateModel;
+//#else
 import net.minecraft.client.resources.model.BakedModel;
+//#endif
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import org.bmp.satisfying_harvest.client.CropRenderer;

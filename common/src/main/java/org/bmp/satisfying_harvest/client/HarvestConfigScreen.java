@@ -62,17 +62,29 @@ public final class HarvestConfigScreen extends Screen {
     }
 
     @Override
+    //#if 26.4
+    //| public void extractRenderState(GuiGraphics graphics) {
+        //| super.extractRenderState(graphics);
+    //#elif 26.1
+    //| public void extractRenderState(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        //| super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    //#else
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
+    //#endif
         boolean loaded = HarvestClient.canSaveConfig();
         Component heading = loaded ? title : Component.translatable("screen.satisfyingharvest.read_error");
         graphics.drawCenteredString(font, heading, width / 2, Math.max(12, (height - 224) / 2 - 20),
-                loaded ? 0xFFFFFF : 0xFFAA55);
+                loaded ? 0xFFFFFFFF : 0xFFFFAA55);
     }
 
     @Override
     public void onClose() {
         if (changed) HarvestClient.save();
+        //#if 26.2
+        //| minecraft.gui.setScreen(parent);
+        //#else
         minecraft.setScreen(parent);
+        //#endif
     }
 }

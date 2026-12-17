@@ -1,6 +1,10 @@
 package org.bmp.satisfying_harvest.mixin;
 
+//#if 26.1
+//| import net.minecraft.client.renderer.block.BlockStateModelSet;
+//#else
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+//#endif
 import net.minecraft.client.renderer.chunk.SectionCompiler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.RenderShape;
@@ -18,12 +22,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(SectionCompiler.class)
 public abstract class SectionCompilerMixin {
-    private static final String COMPILE = "compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderChunkRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;Ljava/util/List;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;";
+    //#if neoforge
+    //| private static final String COMPILE = "compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderChunkRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;Ljava/util/List;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;";
+    //#else
+    private static final String COMPILE = "compile(Lnet/minecraft/core/SectionPos;Lnet/minecraft/client/renderer/chunk/RenderChunkRegion;Lcom/mojang/blaze3d/vertex/VertexSorting;Lnet/minecraft/client/renderer/SectionBufferBuilderPack;)Lnet/minecraft/client/renderer/chunk/SectionCompiler$Results;";
+    //#endif
+    //#if 26.1
+    //| @Shadow @Final private BlockStateModelSet blockModelSet;
+    //#else
     @Shadow @Final private BlockRenderDispatcher blockRenderer;
+    //#endif
     @Inject(method = COMPILE, at = @At("HEAD"))
     private void satisfyingharvest$begin(CallbackInfoReturnable<SectionCompiler.Results> ci) { CropRenderer.beginBuild(); }
 
-    // The third BlockPos local is the meshing loop's cursor in both 1.21.1 loaders.
+    // The third BlockPos local is the meshing loop's cursor on both loaders.
     @ModifyVariable(method = COMPILE, at = @At("STORE"), ordinal = 2)
     private BlockPos satisfyingharvest$position(BlockPos position) {
         CropRenderer.buildingPosition(position);
@@ -34,7 +46,12 @@ public abstract class SectionCompilerMixin {
     @Redirect(method = COMPILE, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getRenderShape()Lnet/minecraft/world/level/block/RenderShape;"))
     private RenderShape satisfyingharvest$capture(BlockState state) {
         RenderShape shape = state.getRenderShape();
-        return shape == RenderShape.MODEL && CropRenderer.captureCurrent(state, blockRenderer) ? RenderShape.INVISIBLE : shape;
+        if (shape != RenderShape.MODEL) return shape;
+        //#if 26.1
+        //| return CropRenderer.captureCurrent(state, blockModelSet) ? RenderShape.INVISIBLE : shape;
+        //#else
+        return CropRenderer.captureCurrent(state, blockRenderer) ? RenderShape.INVISIBLE : shape;
+        //#endif
     }
     @Inject(method = COMPILE, at = @At("RETURN"))
     private void satisfyingharvest$finish(CallbackInfoReturnable<SectionCompiler.Results> ci) {

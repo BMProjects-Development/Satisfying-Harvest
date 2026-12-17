@@ -11,7 +11,11 @@ import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
+//#if 1.21.5
+//| import net.minecraft.world.level.block.VegetationBlock;
+//#else
 import net.minecraft.world.level.block.BushBlock;
+//#endif
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.CropBlock;
@@ -60,7 +64,13 @@ public final class CropTraits {
         Adapter discovered = DISCOVERED.computeIfAbsent(state.getBlock(), CropTraits::discover).orElse(null);
         // Tags can change on connection or data reload; never cache a tag-based decision.
         if (discovered != null) return discovered;
-        if (state.is(CROPS) || state.is(FRUITS) || state.is(STEMS) || state.getTags().anyMatch(tag -> {
+        if (state.is(CROPS) || state.is(FRUITS) || state.is(STEMS) ||
+                //#if 26.1
+                //| state.tags()
+                //#else
+                state.getTags()
+                //#endif
+                .anyMatch(tag -> {
             String path = tag.location().getPath();
             return path.equals("crops") || path.startsWith("crops/");
         })) return TAGGED.computeIfAbsent(state.getBlock(), block -> inferred(block, growthProperty(state), true));
@@ -88,7 +98,12 @@ public final class CropTraits {
                 public boolean reset(BlockState a, BlockState b) { return crop.getAge(b) < crop.getAge(a); }
             });
         }
-        boolean plant = block instanceof BushBlock || block instanceof CocoaBlock || block instanceof GrowingPlantBlock
+        //#if 1.21.5
+        //| boolean plant = block instanceof VegetationBlock
+        //#else
+        boolean plant = block instanceof BushBlock
+        //#endif
+                || block instanceof CocoaBlock || block instanceof GrowingPlantBlock
                 || block instanceof SugarCaneBlock || block instanceof CactusBlock || block instanceof BambooStalkBlock
                 || block instanceof BonemealableBlock && !state.canOcclude();
         // Column age is a growth timer, not the visible or harvestable stage.

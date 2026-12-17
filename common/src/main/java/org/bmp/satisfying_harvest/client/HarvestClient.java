@@ -17,10 +17,15 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.bmp.satisfying_harvest.Constants;
 import org.bmp.satisfying_harvest.config.HarvestConfig;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 public final class HarvestClient {
-    public static final KeyMapping OPEN_CONFIG = new KeyMapping("key.satisfyingharvest.config", GLFW.GLFW_KEY_F8, "key.categories.satisfyingharvest");
+    public static final KeyMapping OPEN_CONFIG = new KeyMapping("key.satisfyingharvest.config", InputConstants.KEY_F8,
+            //#if 1.21.9
+            //| KeyMapping.Category.register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("satisfyingharvest", "general")));
+            //#else
+            "key.categories.satisfyingharvest");
+            //#endif
     private static final int MAX_PENDING = 512;
     private static final Map<BlockPos, Change> CHANGES = new LinkedHashMap<>();
     private static final Map<BlockPos, Change> OBSERVED = new LinkedHashMap<>();
@@ -137,7 +142,11 @@ public final class HarvestClient {
     }
     public static void tick(Minecraft minecraft) {
         ensureLevel(minecraft.level);
+        //#if 26.2
+        //| while (OPEN_CONFIG.consumeClick()) if (minecraft.gui.screen() == null) minecraft.gui.setScreen(new HarvestConfigScreen(null));
+        //#else
         while (OPEN_CONFIG.consumeClick()) if (minecraft.screen == null) minecraft.setScreen(new HarvestConfigScreen(null));
+        //#endif
         if (minecraft.level == null || minecraft.isPaused()) return;
         clock++;
         HarvestParticles.tick();

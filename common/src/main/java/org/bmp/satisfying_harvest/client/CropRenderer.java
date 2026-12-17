@@ -7,17 +7,23 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.Sheets;
+//#if 26.1
+//| import net.minecraft.client.resources.model.geometry.BakedQuad;
+//| import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+//| import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+//#else
 import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.texture.OverlayTexture;
+//#if 1.21.5
+//| import net.minecraft.client.renderer.block.model.BlockStateModel;
+//#else
 import net.minecraft.client.resources.model.BakedModel;
+//#endif
+//#endif
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -69,11 +75,24 @@ public final class CropRenderer {
             if (quads == null) {
                 List<BakedQuad> result = new ArrayList<>();
                 RandomSource random = RandomSource.create(state.getSeed(position));
+                //#if 1.21.5
+                //#if 26.1
+                //| var parts = new ArrayList<BlockStateModelPart>();
+                //| model.collectParts(random, parts);
+                //#else
+                //| var parts = model.collectParts(random);
+                //#endif
+                //| for (var part : parts) {
+                    //| result.addAll(part.getQuads(null));
+                    //| for (Direction direction : DIRECTIONS) result.addAll(part.getQuads(direction));
+                //| }
+                //#else
                 result.addAll(model.getQuads(state, null, random));
                 for (Direction direction : DIRECTIONS) {
                     random.setSeed(state.getSeed(position));
                     result.addAll(model.getQuads(state, direction, random));
                 }
+                //#endif
                 quads = List.copyOf(result);
             }
             return quads;
@@ -94,15 +113,30 @@ public final class CropRenderer {
         Collector collector = BUILD.get();
         if (collector != null) collector.currentPosition = position;
     }
+    //#if 26.1
+    //| public static boolean captureCurrent(BlockState state, net.minecraft.client.renderer.block.BlockStateModelSet dispatcher) {
+    //#else
     public static boolean captureCurrent(BlockState state, net.minecraft.client.renderer.block.BlockRenderDispatcher dispatcher) {
+    //#endif
         Collector collector = BUILD.get();
         return collector != null && collector.currentPosition != null && CropTraits.dynamic(state)
+                //#if 26.1
+                //| && capture(state, collector.currentPosition, dispatcher.get(state));
+                //#else
                 && capture(state, collector.currentPosition, dispatcher.getBlockModel(state));
+                //#endif
+    }
+    private static boolean custom(BakedModel model) {
+        //#if 1.21.4
+        //| return false; // Item renderers are separate from block state models.
+        //#else
+        return model != null && model.isCustomRenderer();
+        //#endif
     }
     public static boolean capture(BlockState state, BlockPos position, BakedModel model) {
         Collector collector = BUILD.get();
         if (collector == null || !collector.settings.enabled || collector.crops.size() >= collector.settings.limit
-                || !CropTraits.dynamic(state) || model != null && model.isCustomRenderer()) return false;
+                || !CropTraits.dynamic(state) || custom(model)) return false;
         Settings s = collector.settings;
         if (Math.abs(SectionPos.blockToSectionCoord(position.getX()) - s.x) > 1
                 || Math.abs(SectionPos.blockToSectionCoord(position.getY()) - s.y) > 1
@@ -174,20 +208,27 @@ public final class CropRenderer {
     }
     private static void dirty(Minecraft minecraft, Settings s) {
         if (s.world == null) return;
+        //#if 26.2
+        //| minecraft.level.setSectionRangeDirty(s.x - 1, s.y - 1, s.z - 1, s.x + 1, s.y + 1, s.z + 1);
+        //#else
         for (int x = s.x - 1; x <= s.x + 1; x++)
             for (int y = s.y - 1; y <= s.y + 1; y++)
                 for (int z = s.z - 1; z <= s.z + 1; z++)
                     minecraft.levelRenderer.setSectionDirty(x, y, z);
+        //#endif
     }
-    public static void render(Camera camera, Frustum frustum, MultiBufferSource buffers, float partialTick) {
+    public static void render(Camera camera, Frustum frustum, CropVertices verticesOut, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
         if (level == null || settings.world != level || SECTIONS.isEmpty()) return;
         Vec3 eye = camera.getPosition();
         HarvestConfig c = HarvestClient.config();
         double time = (HarvestClient.clock() + partialTick) / 20.0;
-        VertexConsumer consumer = buffers.getBuffer(Sheets.cutoutBlockSheet());
+        //#if 26.1
+        //| Function<BlockState, BakedModel> models = minecraft.getModelManager().getBlockStateModelSet()::get;
+        //#else
         Function<BlockState, BakedModel> models = minecraft.getBlockRenderer()::getBlockModel;
+        //#endif
         for (Section section : SECTIONS.values()) {
             if (!frustum.isVisible(section.bounds) || !level.hasChunkAt(BlockPos.containing(section.bounds.minX, section.bounds.minY, section.bounds.minZ))) continue;
             for (Crop crop : section.batch.crops) {
@@ -197,7 +238,7 @@ public final class CropRenderer {
                 // while a replacement mesh is pending; never resurrect the harvested model.
                 Crop drawn = crop.live(current, models);
                 if (drawn == null) continue;
-                if (drawn.model.isCustomRenderer()) continue;
+                if (custom(drawn.model)) continue;
                 if (drawn.structureTick != HarvestClient.clock()) {
                     drawn.root = PlantStructure.root(level, pos, current);
                     drawn.height = PlantStructure.height(level, drawn.root, current);
@@ -214,31 +255,71 @@ public final class CropRenderer {
                 double scale = nearby ? PlantAnimations.scale(root.asLong(), HarvestClient.clock() + partialTick) : 1;
                 double settle = nearby ? PlantAnimations.sway(root.asLong(), HarvestClient.clock() + partialTick) : 0;
                 if (crop.lightTick != HarvestClient.clock()) {
-                    crop.light = LevelRenderer.getLightColor(level, current, pos);
+                    //#if 26.2
+                    //| crop.light = net.minecraft.util.LightCoordsUtil.getLightCoords(level, pos);
+                    //#elif 26.1
+                    //| crop.light = net.minecraft.util.LightCoordsUtil.pack(
+                        //| Math.max(current.getLightEmission(), level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, pos)),
+                        //| level.getBrightness(net.minecraft.world.level.LightLayer.SKY, pos));
+                    //#else
+                    crop.light = LevelRenderer.getLightColor(level, pos);
+                    //#endif
                     crop.lightTick = HarvestClient.clock();
                 }
+                //#if 1.21.2
+                //| Vec3 offset = current.getOffset(pos);
+                //#else
                 Vec3 offset = current.getOffset(level, pos);
+                //#endif
                 for (BakedQuad quad : drawn.quads()) {
+                    //#if 26.1
+                    //| var material = quad.materialInfo();
+                    //| var source = material.isTinted() ? minecraft.getBlockColors().getTintSource(current, material.tintIndex()) : null;
+                    //| int tint = source == null ? 0xFFFFFF : source.colorInWorld(current, level, pos);
+                    //| Direction normal = quad.direction();
+                    //#if 26.3
+                    //| Direction face = material.shadeDirectionOverride();
+                    //| float shade = level.cardinalLighting().byFace(face == null ? normal : face);
+                    //#else
+                    //| float shade = material.shade() ? level.cardinalLighting().byFace(normal) : 1;
+                    //#endif
+                    //#elif 1.21.5
+                    //| int tint = quad.isTinted() ? minecraft.getBlockColors().getColor(current, level, pos, quad.tintIndex()) : 0xFFFFFF;
+                    //| Direction normal = quad.direction();
+                    //| float shade = level.getShade(normal, quad.shade());
+                    //#else
                     int tint = quad.isTinted() ? minecraft.getBlockColors().getColor(current, level, pos, quad.getTintIndex()) : 0xFFFFFF;
-                    int[] vertices = quad.getVertices();
                     Direction normal = quad.getDirection();
                     float shade = level.getShade(normal, quad.isShade());
+                    //#endif
+                    int color = 0xFF000000 | (int) (((tint >> 16) & 255) * shade) << 16
+                            | (int) (((tint >> 8) & 255) * shade) << 8 | (int) ((tint & 255) * shade);
                     for (int v = 0; v < 4; v++) {
+                        //#if 1.21.11
+                        //| var vertex = quad.position(v);
+                        //| float x = vertex.x(), y = vertex.y(), z = vertex.z();
+                        //| long uv = quad.packedUV(v);
+                        //| float u = net.minecraft.client.model.geom.builders.UVPair.unpackU(uv);
+                        //| float texV = net.minecraft.client.model.geom.builders.UVPair.unpackV(uv);
+                        //#else
+                        //#if 1.21.5
+                        //| int[] vertices = quad.vertices();
+                        //#else
+                        int[] vertices = quad.getVertices();
+                        //#endif
                         int base = v * 8;
                         float x = Float.intBitsToFloat(vertices[base]);
                         float y = Float.intBitsToFloat(vertices[base + 1]);
                         float z = Float.intBitsToFloat(vertices[base + 2]);
+                        float u = Float.intBitsToFloat(vertices[base + 4]);
+                        float texV = Float.intBitsToFloat(vertices[base + 5]);
+                        //#endif
                         double height = pos.getY() - root.getY() + y;
                         double bend = AnimationMath.bend(height, wind + settle) / drawn.height;
                         float px = (float) (pos.getX() + x + offset.x + bend - eye.x);
                         float py = (float) (root.getY() + height * scale + offset.y - eye.y);
                         float pz = (float) (pos.getZ() + z + offset.z + bend * 0.55 - eye.z);
-                        // The dynamic block pass already supplies the camera matrix (also with Iris).
-                        consumer.addVertex(px, py, pz)
-                                .setColor((int) (((tint >> 16) & 255) * shade), (int) (((tint >> 8) & 255) * shade), (int) ((tint & 255) * shade), 255)
-                                .setUv(Float.intBitsToFloat(vertices[base + 4]), Float.intBitsToFloat(vertices[base + 5]))
-                                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(crop.light)
-                                .setNormal(normal.getStepX(), normal.getStepY(), normal.getStepZ());
+                        verticesOut.add(px, py, pz, color, u, texV, crop.light, normal);
                     }
                 }
             }

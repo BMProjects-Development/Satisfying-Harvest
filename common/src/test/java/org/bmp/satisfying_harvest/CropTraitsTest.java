@@ -157,7 +157,11 @@ class CropTraitsTest {
             try {
                 frozen.setBoolean(registry, false);
                 intrusive.set(registry, new java.util.IdentityHashMap<>());
-                return factory.get();
+                T block = factory.get();
+                var bind = net.minecraft.core.Holder.Reference.class.getDeclaredMethod("bindTags", java.util.Collection.class);
+                bind.setAccessible(true);
+                bind.invoke(block.builtInRegistryHolder(), java.util.List.of());
+                return block;
             } finally {
                 intrusive.set(registry, original);
                 frozen.setBoolean(registry, wasFrozen);
@@ -165,9 +169,18 @@ class CropTraitsTest {
         } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
     }
 
+    private static BlockBehaviour.Properties testProperties() {
+        var properties = BlockBehaviour.Properties.of();
+        //#if 1.21.2
+        //| properties.setId(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.BLOCK,
+                //| net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("satisfyingharvest", "fixture")));
+        //#endif
+        return properties;
+    }
+
     private static class ModCrop extends CropBlock {
         static final IntegerProperty AGE = IntegerProperty.create("ripening", 0, 9);
-        ModCrop() { super(BlockBehaviour.Properties.of().noCollission().noOcclusion()); }
+        ModCrop() { super(testProperties().noCollission().noOcclusion()); }
         @Override protected IntegerProperty getAgeProperty() { return AGE; }
         @Override public int getMaxAge() { return 5; }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(AGE); }
@@ -178,25 +191,39 @@ class CropTraitsTest {
     }
     private static class EnumPlant extends BushBlock {
         static final EnumProperty<Stage> GROWTH = EnumProperty.create("growth_stage", Stage.class);
-        EnumPlant() { super(BlockBehaviour.Properties.of().noCollission().noOcclusion()); }
+        EnumPlant() { super(testProperties().noCollission().noOcclusion()); }
+        //#if 1.21.5
+        // BushBlock is concrete.
+        //#else
         protected MapCodec<? extends BushBlock> codec() { return simpleCodec(p -> new EnumPlant()); }
+        //#endif
         protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(GROWTH); }
     }
     private static class BerryPlant extends BushBlock {
         static final BooleanProperty BERRIES = BooleanProperty.create("berries");
-        BerryPlant() { super(BlockBehaviour.Properties.of().noCollission().noOcclusion()); }
+        BerryPlant() { super(testProperties().noCollission().noOcclusion()); }
+        //#if 1.21.5
+        // BushBlock is concrete.
+        //#else
         protected MapCodec<? extends BushBlock> codec() { return simpleCodec(p -> new BerryPlant()); }
+        //#endif
         protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(BERRIES); }
     }
     private static class Machine extends Block {
         static final IntegerProperty AGE = IntegerProperty.create("age", 2, 6);
-        Machine() { super(BlockBehaviour.Properties.of().noOcclusion()); }
+        Machine() { super(testProperties().noOcclusion()); }
         protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(AGE); }
     }
     private static class FertileCrop extends Machine implements net.minecraft.world.level.block.BonemealableBlock {
+        //#if 26.3
+        //| public boolean isValidBonemealTarget(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, BlockState state, net.minecraft.world.level.block.BonemealSource source) { return true; }
+        //| public boolean isBonemealSuccess(net.minecraft.world.level.Level level, net.minecraft.util.RandomSource random, net.minecraft.core.BlockPos pos, BlockState state, net.minecraft.world.level.block.BonemealSource source) { return true; }
+        //| public void performBonemeal(net.minecraft.server.level.ServerLevel level, net.minecraft.util.RandomSource random, net.minecraft.core.BlockPos pos, BlockState state, net.minecraft.world.level.block.BonemealSource source) {
+        //#else
         public boolean isValidBonemealTarget(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, BlockState state) { return true; }
         public boolean isBonemealSuccess(net.minecraft.world.level.Level level, net.minecraft.util.RandomSource random, net.minecraft.core.BlockPos pos, BlockState state) { return true; }
         public void performBonemeal(net.minecraft.server.level.ServerLevel level, net.minecraft.util.RandomSource random, net.minecraft.core.BlockPos pos, BlockState state) {
+        //#endif
             level.setBlock(pos, state.setValue(AGE, Math.min(6, state.getValue(AGE) + 1)), 3);
         }
     }

@@ -46,7 +46,7 @@ public final class PlantStructure {
         int height = 1;
         BlockState part = states.apply(root);
         if (part.isAir()) part = state;
-        while (height < MAX_HEIGHT && root.getY() + height < level.getMaxBuildHeight()) {
+        while (height < MAX_HEIGHT && root.getY() + height < level.getMinBuildHeight() + level.getHeight()) {
             BlockState next = states.apply(root.above(height));
             if (!connected(part, next)) break;
             part = next;

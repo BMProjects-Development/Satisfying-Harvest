@@ -26,18 +26,26 @@ public final class HarvestParticles {
 
     private static final class SoilDust extends DustParticle {
         SoilDust(ClientLevel level, double x, double y, double z, Vector3f tint, SpriteSet sprites) {
+            //#if 1.21.2
+            //| super(level, x, y, z, 0, 0, 0, new DustParticleOptions(0xFFFFFF, 1), sprites);
+            //#else
             super(level, x, y, z, 0, 0, 0, new DustParticleOptions(tint, 1), sprites);
-            quadSize = (0.08F + level.random.nextFloat() * 0.03F) * (float) HarvestClient.config().particleSizeMultiplier;
-            lifetime = 7 + level.random.nextInt(3);
+            //#endif
+            quadSize = (0.08F + level.getRandom().nextFloat() * 0.03F) * (float) HarvestClient.config().particleSizeMultiplier;
+            lifetime = 7 + level.getRandom().nextInt(3);
             friction = 0.82F;
             gravity = 0;
             hasPhysics = false;
             setColor(tint.x, tint.y, tint.z);
             alpha = 0.30F;
         }
+        //#if 1.21.9
+        // SingleQuadParticle selects the render group from the sprite atlas.
+        //#else
         @Override public ParticleRenderType getRenderType() {
             return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
         }
+        //#endif
         @Override public void tick() {
             super.tick();
             float t = (float) age / lifetime;
@@ -59,7 +67,7 @@ public final class HarvestParticles {
             super(level, x, y, z, 0, 0, 0, state, source);
             this.wind = wind; this.floor = floor;
             this.crop = CropTraits.isPlant(state) && !CropTraits.isFruit(state) && !state.canOcclude();
-            this.cropU = 0.30F + level.random.nextFloat() * 0.20F;
+            this.cropU = 0.30F + level.getRandom().nextFloat() * 0.20F;
             gravity = wind ? 0 : 0.30F;
             friction = wind ? 0.98F : 0.90F;
             hasPhysics = false;
@@ -88,6 +96,21 @@ public final class HarvestParticles {
     public static int activeCount() { return ACTIVE.size(); }
     public static void clear() { ACTIVE.forEach(Particle::remove); ACTIVE.clear(); }
 
+    private static SpriteSet dustSprites() {
+        var engine = (ParticleEngineAccessor) Minecraft.getInstance().particleEngine;
+        var dust = BuiltInRegistries.PARTICLE_TYPE.getKey(ParticleTypes.DUST);
+        //#if 26.4
+        //| for (var entry : org.bmp.satisfying_harvest.mixin.ParticleResourcesAccessor.satisfyingharvest$spriteSets().entrySet()) {
+            //| if (entry.getKey().identifier().equals(dust)) return entry.getValue();
+        //| }
+        //| return null;
+        //#elif 1.21.9
+        //| return ((org.bmp.satisfying_harvest.mixin.ParticleResourcesAccessor) engine.satisfyingharvest$resources()).satisfyingharvest$spriteSets().get(dust);
+        //#else
+        return engine.satisfyingharvest$spriteSets().get(dust);
+        //#endif
+    }
+
     public static double soilSurface(ClientLevel level, BlockPos plant) {
         plant = PlantStructure.root(level, plant, level.getBlockState(plant));
         var shape = level.getBlockState(plant.below()).getCollisionShape(level, plant.below());
@@ -96,12 +119,11 @@ public final class HarvestParticles {
     public static void spawn(ClientLevel level, BlockPos pos, BlockState texture, EffectType type, int count, BlockPos origin) {
         var c = HarvestClient.config();
         count = Math.min(count, Math.max(0, c.maxActiveParticles - ACTIVE.size()));
-        RandomSource random = level.random;
+        RandomSource random = level.getRandom();
         double surface = type == EffectType.TILLING ? pos.getY() + 1 : soilSurface(level, pos);
         int dustCount = type == EffectType.PLANTING && c.plantingDustParticles
                 ? c.plantingDirtParticles ? Math.max(1, Math.round(count * 0.56F)) : count : 0;
-        SpriteSet dustSprites = dustCount == 0 ? null : ((ParticleEngineAccessor) Minecraft.getInstance().particleEngine)
-                .satisfyingharvest$spriteSets().get(BuiltInRegistries.PARTICLE_TYPE.getKey(ParticleTypes.DUST));
+        SpriteSet dustSprites = dustCount == 0 ? null : dustSprites();
         for (int i = 0; i < count; i++) {
             double angle = Math.PI * 2 * (i + random.nextDouble() * 0.5) / Math.max(1, count);
             double radius = 0.06 + random.nextDouble() * 0.17;
