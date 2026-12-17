@@ -35,7 +35,11 @@ function repository() {
       state.assets.push(asset);
       return asset;
     }
-    if (method === 'PATCH' && path === '/releases/1') return Object.assign(state.releases[0], data);
+    if (method === 'PATCH' && path === '/releases/1') {
+      const release = Object.assign(state.releases[0], data);
+      if (release.draft) release.tag_name = 'untagged-example';
+      return release;
+    }
     assert.fail(method + ' ' + path);
   };
   state.send = async (item, target, bytes) => {
@@ -88,10 +92,12 @@ test('retry resumes the draft, never replaces assets or reuploads accepted files
     return repo.send(item, ...args);
   }), /interrupted/);
   assert(repo.releases[0].draft);
+  assert.equal(repo.releases[0].tag_name, 'untagged-example');
   assert.equal(repo.sent.length, 2);
   await run();
   await run();
   assert.equal(repo.releases[0].draft, false);
+  assert.equal(repo.releases[0].tag_name, meta.tag);
   assert.equal(repo.assets.length, 10);
   assert.deepEqual(repo.sent, Object.keys(verified));
   assert.match(repo.releases[0].body, /files\/104/);

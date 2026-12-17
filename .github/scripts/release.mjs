@@ -144,7 +144,11 @@ export async function publish(meta, files, sha, resolve, api = github, send = up
     releases.push(...batch);
     if (batch.length < 100) break;
   }
-  const existing = releases.find(r => r.tag_name === meta.tag);
+  // GitHub may expose a draft under a temporary untagged-* ref.
+  const candidates = releases.filter(r => r.tag_name === meta.tag ||
+    (r.draft && r.tag_name?.startsWith('untagged-') && r.name === meta.title && r.target_commitish === sha));
+  assert(candidates.length <= 1, 'Multiple releases match this version');
+  const [existing] = candidates;
   const receipts = {};
   if (existing) {
     const line = existing.body?.split(/\r?\n/).find(line => line.startsWith(marker));
@@ -197,11 +201,15 @@ export async function publish(meta, files, sha, resolve, api = github, send = up
     report(`CurseForge accepted [${item.name}](${curseFiles}/${id})`);
     assert(!Object.values(receipts).includes(id), 'Duplicate CurseForge ID');
     receipts[item.name] = id;
-    await api('PATCH', path, { body: body() });
+    await api('PATCH', path, { tag_name: meta.tag, body: body() });
     await pause();
   }
   await checkTag();
-  const published = await api('PATCH', path, { draft: false, make_latest: String(isLatest(meta, releases)) });
+  const published = await api('PATCH', path, {
+    tag_name: meta.tag, target_commitish: sha, draft: false, make_latest: String(isLatest(meta, releases)),
+  });
+  assert.equal(published.tag_name, meta.tag, 'GitHub published an unexpected tag');
+  assert.equal(published.draft, false);
   report(`[${meta.title} on GitHub](${published.html_url})`);
 }
 
