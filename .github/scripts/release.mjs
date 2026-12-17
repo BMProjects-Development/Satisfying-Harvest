@@ -1,48 +1,57 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 
 const loaders = ['Fabric', 'NeoForge'];
 const versionPattern = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+(?:[.-][a-zA-Z0-9]+)*)?$/;
 const curseProject = 1857979;
 const curseFiles = 'https://www.curseforge.com/minecraft/mc-mods/satisfying-harvest/files';
-// The first version was published manually before this workflow was introduced.
-const manualFiles = { '1.21.1/1.0.0': { Fabric: 10324833, NeoForge: 10324828 } };
 
-export function metadata(ref, read = path => readFileSync(path, 'utf8')) {
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const readText = path => readFileSync(path, 'utf8');
+
+export function metadata(ref, read = readText) {
   const props = Object.fromEntries([...read('gradle.properties').matchAll(/^(\w+)=(.*)$/gm)]
     .map(([, key, value]) => [key, value.trim()]));
-  const { version, minecraft_version: minecraft, mod_id: id } = props;
+  const { version, mod_id: id } = props;
   assert.match(version, versionPattern);
-  assert.match(minecraft, /^\d+(?:\.\d+)+$/);
   assert.match(id, /^[a-z][a-z0-9_]+$/);
   const tag = `v${version}`;
-  if (ref?.startsWith('refs/tags/')) {
-    assert.equal(ref, `refs/tags/${tag}`, 'Tag must match version in gradle.properties');
-  }
+  if (ref) assert.equal(ref, `refs/tags/${tag}`, 'Tag must match gradle.properties');
   const notes = read(`changelogs/${version}.md`).trim();
-  assert(notes, 'Release notes cannot be empty');
-  const jars = Object.fromEntries(loaders.map(loader =>
-    [loader, `${id}-${loader.toLowerCase()}-${minecraft}-${version}.jar`]));
-  return { version, minecraft, tag, notes, jars, zip: `${id}-${minecraft}-${version}.zip`,
-    title: `${props.mod_name} ${version} (Minecraft ${minecraft})`, prerelease: version.includes('-') };
+  assert(notes, 'Missing changelog');
+  const targets = Object.keys(JSON.parse(read('gradle/targets.json')));
+  assert(targets.length > 0);
+  const builds = targets.map(minecraft => {
+    assert.match(minecraft, /^\d+(?:\.\d+)+$/);
+    const jars = Object.fromEntries(loaders.map(loader =>
+      [loader, `${id}-${loader.toLowerCase()}-${minecraft}-${version}.jar`]));
+    return { minecraft, jars, zip: `${id}-${minecraft}-${version}.zip` };
+  });
+  return { version, tag, notes, builds, title: `${props.mod_name} ${version}`,
+    manifest: `releases/${version}.json`, prerelease: version.includes('-') };
 }
 
 export function artifacts(meta, read = readFileSync) {
-  const files = new Map();
-  for (const jar of Object.values(meta.jars)) {
-    for (const name of [jar, jar.replace(/\.jar$/, '-sources.jar')]) {
-      files.set(name, read(`build/release/${name}`));
+  const files = new Map(), verified = {};
+  for (const { minecraft, jars, zip } of meta.builds) {
+    for (const jar of Object.values(jars)) {
+      for (const name of [jar, jar.replace(/\.jar$/, '-sources.jar')]) {
+        files.set(name, read(`build/release/${minecraft}/${name}`));
+      }
+      verified[jar] = digest(files.get(jar));
     }
+    files.set(zip, read(`build/distributions/${zip}`));
   }
-  files.set(meta.zip, read(`build/distributions/${meta.zip}`));
-  const hash = createHash('sha256');
-  for (const [name, bytes] of files) {
-    assert(bytes.length > 0, `Empty release file: ${name}`);
-    hash.update(name).update(createHash('sha256').update(bytes).digest());
-  }
-  return { files, checksum: hash.digest('hex') };
+  for (const [name, bytes] of files) assert(bytes.length, `Empty file: ${name}`);
+  return { files, verified };
+}
+
+export function verify(meta, manifest, read) {
+  const { verified, files } = artifacts(meta, read);
+  assert.deepEqual(verified, manifest.verified, 'Missing, changed or untested JARs');
+  return files;
 }
 
 export function isLatest(meta, releases) {
@@ -83,28 +92,29 @@ async function curseRequest(endpoint, body) {
   return response.json();
 }
 
-async function gameVersions(minecraft, loader) {
-  const [versions, types] = await Promise.all([curseRequest('game/versions'), curseRequest('game/version-types')]);
+
+export async function versionResolver(request = curseRequest) {
+  const [versions, types] = await Promise.all([request('game/versions'), request('game/version-types')]);
   function resolve(category, name) {
     const typeIds = types.filter(t => t.slug.toLowerCase().startsWith(category)).map(t => t.id);
     const matches = versions.filter(v => v.name === name && typeIds.includes(v.gameVersionTypeID));
     assert.equal(matches.length, 1, `Cannot uniquely resolve CurseForge ${category} ${name}`);
     return matches[0].id;
   }
-  return [resolve('minecraft', minecraft), resolve('modloader', loader), resolve('environment', 'Client')];
+  return (minecraft, loader) => [resolve('minecraft', minecraft), resolve('modloader', loader), resolve('environment', 'Client')];
 }
 
-export async function upload(loader, meta, bytes) {
+export async function upload({ loader, minecraft, name, versions }, meta, bytes) {
   const form = new FormData();
   form.set('metadata', JSON.stringify({
-    displayName: `${meta.title} – ${loader}`,
+    displayName: `${meta.title} (Minecraft ${minecraft}) – ${loader}`,
     changelog: meta.notes,
     changelogType: 'markdown',
-    gameVersions: await gameVersions(meta.minecraft, loader),
+    gameVersions: versions,
     releaseType: meta.prerelease ? (/-(alpha|dev)/i.test(meta.version) ? 'alpha' : 'beta') : 'release',
     relations: loader === 'Fabric' ? { projects: [{ slug: 'fabric-api', type: 'requiredDependency' }] } : undefined,
   }));
-  form.set('file', new Blob([bytes], { type: 'application/java-archive' }), meta.jars[loader]);
+  form.set('file', new Blob([bytes], { type: 'application/java-archive' }), name);
   const { id } = await curseRequest(`projects/${curseProject}/upload-file`, form);
   assert(Number.isSafeInteger(id) && id > 0, 'Missing CurseForge file ID');
   return id;
@@ -116,14 +126,18 @@ function report(message) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, message + '\n\n');
 }
 
-export async function publish(meta, files, { ref, branch, sha }, api = github, send = upload) {
-  const tagRef = `refs/tags/${meta.tag}`;
-  assert(ref === `refs/heads/${branch}` || ref === tagRef, 'Only the default branch and matching tags can publish');
-  async function checkHead(target) {
-    const head = await api('GET', `/commits/${encodeURIComponent(target)}`);
-    assert.equal(head.sha, sha, `Outdated build for ${target}`);
+const marker = '<!-- curseforge-uploads ';
+const pause = () => import.meta.main && new Promise(resolve => setTimeout(resolve, 900));
+
+export async function publish(meta, files, sha, resolve, api = github, send = upload) {
+  // Resolve every game, loader and environment before the first write.
+  const queue = meta.builds.flatMap(({ minecraft, jars }) => loaders.map(loader =>
+    ({ minecraft, loader, name: jars[loader], versions: resolve(minecraft, loader) })));
+  async function checkTag() {
+    const tag = await api('GET', `/git/ref/tags/${meta.tag}`);
+    assert.equal(tag.object.sha, sha, 'Unexpected tag commit');
   }
-  await checkHead(ref);
+  await checkTag();
   const releases = [];
   for (let page = 1; ; page++) {
     const batch = await api('GET', `/releases?per_page=100&page=${page}`);
@@ -131,75 +145,108 @@ export async function publish(meta, files, { ref, branch, sha }, api = github, s
     if (batch.length < 100) break;
   }
   const existing = releases.find(r => r.tag_name === meta.tag);
-  assert(!existing?.immutable, 'This GitHub release is immutable. Bump version before publishing.');
-  const latest = isLatest(meta, releases);
+  const receipts = {};
+  if (existing) {
+    const line = existing.body?.split(/\r?\n/).find(line => line.startsWith(marker));
+    assert(line?.endsWith(' -->'), 'Existing release has no upload record. Check CurseForge manually.');
+    Object.assign(receipts, JSON.parse(line.slice(marker.length, -4)));
+    for (const [name, id] of Object.entries(receipts)) {
+      assert(queue.some(q => q.name === name) && Number.isSafeInteger(id) && id > 0);
+    }
+    assert.equal(new Set(Object.values(receipts)).size, Object.keys(receipts).length);
+  }
 
-  // Save each accepted file ID immediately so a retry can resume after either upload.
-  const key = `${meta.minecraft}/${meta.version}`;
-  const receipts = { ...manualFiles[key] };
-  const marker = `<!-- curseforge ${key} `;
-  const previous = existing?.body?.split(/\r?\n/).find(line => line.startsWith(marker));
-  if (previous) Object.assign(receipts, JSON.parse(previous.slice(marker.length, -4)));
-  for (const id of Object.values(receipts)) assert(Number.isSafeInteger(id) && id > 0);
-  const body = () => `${meta.notes}\n\n${marker}${JSON.stringify(receipts)} -->`;
+  const body = () => {
+    const table = meta.builds.map(({ minecraft, jars }) => {
+      const links = loaders.map(loader => {
+        const id = receipts[jars[loader]];
+        return id ? `[${loader} #${id}](${curseFiles}/${id})` : 'Pending';
+      });
+      return `| ${minecraft} | ${links.join(' | ')} |`;
+    });
+    return [meta.notes, '', '## CurseForge', '', '| Minecraft | Fabric | NeoForge |', '| --- | --- | --- |',
+      ...table, '', `${marker}${JSON.stringify(receipts)} -->`].join('\n');
+  };
   const draft = { tag_name: meta.tag, target_commitish: sha, name: meta.title,
     body: body(), draft: true, prerelease: meta.prerelease };
-  const release = existing
-    ? await api('PATCH', `/releases/${existing.id}`, draft)
-    : await api('POST', '/releases', draft);
+  const release = existing ?? await api('POST', '/releases', draft);
   const path = `/releases/${release.id}`;
-  for (const asset of release.assets) {
-    await api('DELETE', `/releases/assets/${asset.id}`);
+  const assets = new Map();
+  for (let page = 1; ; page++) {
+    const batch = await api('GET', `${path}/assets?per_page=100&page=${page}`);
+    for (const asset of batch) assets.set(asset.name, asset);
+    if (batch.length < 100) break;
   }
   for (const [name, bytes] of files) {
-    const asset = await api('POST', `${path}/assets?name=${encodeURIComponent(name)}`, bytes);
-    assert.equal(asset.digest, `sha256:${createHash('sha256').update(bytes).digest('hex')}`, name);
-  }
-
-  await checkHead(ref);
-  if (ref !== tagRef) {
-    const tags = await api('GET', `/git/matching-refs/tags/${meta.tag}`);
-    const tag = tags.find(t => t.ref === tagRef);
-    if (!tag) await api('POST', '/git/refs', { ref: tagRef, sha });
-    else if (tag.object.sha !== sha) await api('PATCH', `/git/refs/tags/${meta.tag}`, { sha, force: true });
-  }
-  await checkHead(tagRef);
-  const published = await api('PATCH', path, { draft: false, make_latest: String(latest) });
-  report(`[${meta.title} on GitHub](${published.html_url})`);
-  for (const loader of loaders) {
-    if (!receipts[loader]) {
-      await checkHead(ref);
-      if (ref !== tagRef) await checkHead(tagRef);
-      receipts[loader] = await send(loader, meta, files.get(meta.jars[loader]));
-      report(`CurseForge accepted ${loader} for review: ${curseFiles}/${receipts[loader]}`);
-      await api('PATCH', path, { body: body(), make_latest: String(latest) });
-    } else {
-      report(`Already on CurseForge: [${loader}](${curseFiles}/${receipts[loader]})`);
+    let asset = assets.get(name);
+    if (!asset) {
+      assert(release.draft, 'Cannot change published assets');
+      asset = await api('POST', `${path}/assets?name=${encodeURIComponent(name)}`, bytes);
+      await pause();
     }
+    assert.equal(asset.digest, `sha256:${digest(bytes)}`, name);
   }
+  await checkTag();
+  if (!release.draft) {
+    assert(queue.every(q => receipts[q.name]), 'Incomplete published record');
+    return;
+  }
+  for (const item of queue) {
+    if (receipts[item.name]) continue;
+    const id = await send(item, meta, files.get(item.name));
+    report(`CurseForge accepted [${item.name}](${curseFiles}/${id})`);
+    assert(!Object.values(receipts).includes(id), 'Duplicate CurseForge ID');
+    receipts[item.name] = id;
+    await api('PATCH', path, { body: body() });
+    await pause();
+  }
+  await checkTag();
+  const published = await api('PATCH', path, { draft: false, make_latest: String(isLatest(meta, releases)) });
+  report(`[${meta.title} on GitHub](${published.html_url})`);
+}
+
+function validateRun(run, commit) {
+  assert(Number.isSafeInteger(run) && run > 0);
+  assert.match(commit, /^[a-f0-9]{40}$/);
 }
 
 if (import.meta.main) {
   const env = process.env;
-  const meta = metadata(env.GITHUB_REF);
-  switch (process.argv[2]) {
-    case 'check':
-      console.log(`Validated ${meta.tag} and release notes`);
-      break;
-    case 'verify': {
-      const { checksum } = artifacts(meta);
-      if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `checksum=${checksum}\n`);
-      console.log(`Verified ${meta.tag}: ${checksum}`);
-      break;
+  const [action, number, commit] = process.argv.slice(2);
+  if (action === 'record') {
+    const meta = metadata();
+    const run = Number(number);
+    validateRun(run, commit);
+    const { verified } = artifacts(meta);
+    mkdirSync('releases', { recursive: true });
+    writeFileSync(meta.manifest, JSON.stringify({ run, commit, verified }, null, 2) + '\n', { flag: 'wx' });
+    console.log(`Review ${Object.keys(verified).length} tested hashes in ${meta.manifest}`);
+  } else if (action === 'verify') {
+    const meta = metadata();
+    verify(meta, JSON.parse(readText(meta.manifest)));
+  } else {
+    assert.equal(env.GITHUB_EVENT_NAME, 'push');
+    assert(env.GITHUB_REF?.startsWith('refs/tags/'));
+    const meta = metadata(env.GITHUB_REF);
+    const manifest = JSON.parse(readText(meta.manifest));
+    validateRun(manifest.run, manifest.commit);
+    const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+    git('merge-base', '--is-ancestor', manifest.commit, 'HEAD');
+    git('diff', '--exit-code', manifest.commit, 'HEAD', '--', 'common', 'fabric', 'neoforge',
+      'gradle', 'gradle.properties', 'build.gradle', 'settings.gradle', 'gradlew', 'gradlew.bat', 'changelogs');
+    const sha = git('rev-parse', 'HEAD');
+    assert.equal(sha, env.GITHUB_SHA);
+    const run = await github('GET', `/actions/runs/${manifest.run}`);
+    assert.equal(run.head_sha, manifest.commit);
+    assert.equal(run.path, '.github/workflows/build.yml');
+    assert.equal(run.conclusion, 'success');
+    assert(['push', 'workflow_dispatch'].includes(run.event));
+    if (action === 'plan') {
+      appendFileSync(env.GITHUB_OUTPUT, `run=${manifest.run}\n`);
+    } else {
+      assert.equal(action, 'publish');
+      const files = verify(meta, manifest);
+      await publish(meta, files, sha, await versionResolver());
     }
-    case 'publish': {
-      assert.equal(env.GITHUB_EVENT_NAME, 'push');
-      const { files, checksum } = artifacts(meta);
-      assert.equal(checksum, env.EXPECTED_CHECKSUM, 'Release artifacts changed after build');
-      const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-      await publish(meta, files, { ref: env.GITHUB_REF, branch: env.DEFAULT_BRANCH, sha });
-      break;
-    }
-    default: throw new Error('Use check, verify or publish');
   }
 }

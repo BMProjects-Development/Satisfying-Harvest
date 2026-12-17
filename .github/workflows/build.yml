@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   plan:
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     outputs:
       versions: ${{ steps.targets.outputs.versions }}
@@ -21,6 +22,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      - run: node --test .github/scripts/release.test.mjs
       - name: Read supported game versions
         id: targets
         run: |
@@ -61,3 +63,40 @@ jobs:
             build/release/${{ matrix.mc }}/*
             build/distributions/*.zip
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency: release-${{ github.repository }}
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: node --test .github/scripts/release.test.mjs
+      - name: Check release tag, source revision and build run
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/release.mjs plan
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.verified.outputs.run }}
+          pattern: satisfyingharvest-*
+          merge-multiple: true
+          path: build
+      - name: Verify tested hashes
+        run: node .github/scripts/release.mjs verify
+      - name: Publish tested files to GitHub and CurseForge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: node .github/scripts/release.mjs publish

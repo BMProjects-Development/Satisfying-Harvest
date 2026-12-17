@@ -1,124 +1,108 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { artifacts, isLatest, metadata, publish, upload } from './release.mjs';
+import { artifacts, isLatest, metadata, publish, upload, verify, versionResolver } from './release.mjs';
 
-const context = { ref: 'refs/heads/main', branch: 'main', sha: 'tested' };
-
-function fixture(version = '1.0.1', ref = context.ref, notes = 'Release notes') {
-  return metadata(ref, path => path === 'gradle.properties'
-    ? `version=${version}\r\nmod_id=satisfyingharvest\r\nmod_name=Satisfying Harvest\r\nminecraft_version=1.21.1`
-    : notes);
+function fixture(version = '1.0.2', ref, notes = 'Release notes') {
+  return metadata(ref, path => {
+    if (path === 'gradle.properties') return `version=${version}\r\nmod_id=satisfyingharvest\r\nmod_name=Satisfying Harvest`;
+    if (path === 'gradle/targets.json') return '{"1.21.1":{},"26.4":{}}';
+    return notes;
+  });
 }
-
 const meta = fixture();
 const read = path => Buffer.from(path);
-const { files } = artifacts(meta, read);
+const { files, verified } = artifacts(meta, read);
+const resolve = (mc, loader) => [mc === '26.4' ? 11 : 10, loader === 'Fabric' ? 20 : 21, 30];
 
 function repository() {
-  const state = { releases: [], tags: { 'refs/tags/v1.0.0': 'old' }, head: 'tested', sent: [] };
+  const state = { releases: [], assets: [], sent: [], head: 'tested' };
   state.api = async (method, path, data) => {
-    if (path.startsWith('/commits/')) {
-      const ref = decodeURIComponent(path.slice('/commits/'.length));
-      return { sha: ref === context.ref ? state.head : state.tags[ref] };
+    if (method === 'GET') {
+      if (path.startsWith('/git/ref/tags/')) return { object: { sha: state.head } };
+      if (path.startsWith('/releases?')) return state.releases;
+      if (path.startsWith('/releases/1/assets?')) return state.assets;
     }
-    if (path.startsWith('/releases?')) return state.releases;
-    if (path.startsWith('/git/matching-refs/')) {
-      return Object.entries(state.tags).map(([ref, sha]) => ({ ref, object: { sha } }));
-    }
-    if (path === '/git/refs') return state.tags[data.ref] = data.sha;
-    if (path.startsWith('/git/refs/')) return state.tags[path.slice(5)] = data.sha;
-    if (path === '/releases' && method === 'POST') {
-      const release = { ...data, id: 1, assets: [], html_url: 'https://example.test' };
+    if (method === 'POST' && path === '/releases') {
+      assert.equal(state.releases.length, 0);
+      const release = { id: 1, ...data };
       state.releases.push(release);
       return release;
     }
-    const release = state.releases[0];
-    if (method === 'PATCH' && path === '/releases/1') return Object.assign(release, data);
-    if (method === 'DELETE' && path.startsWith('/releases/assets/')) {
-      release.assets = release.assets.filter(a => a.id !== Number(path.split('/').pop()));
-      return;
-    }
-    if (method === 'POST' && path.startsWith('/releases/1/assets?name=')) {
-      assert(release.draft);
-      const asset = { id: release.assets.length + 1, name: path.split('=')[1],
-        digest: 'sha256:' + createHash('sha256').update(data).digest('hex') };
-      release.assets.push(asset);
+    if (method === 'POST' && path.startsWith('/releases/1/assets?')) {
+      const digest = 'sha256:' + createHash('sha256').update(data).digest('hex');
+      const asset = { name: path.split('=')[1], digest };
+      state.assets.push(asset);
       return asset;
     }
-    assert.fail(`Unexpected ${method} ${path}`);
+    if (method === 'PATCH' && path === '/releases/1') return Object.assign(state.releases[0], data);
+    assert.fail(method + ' ' + path);
   };
-  state.send = async (loader, release, bytes) => {
-    assert.equal(state.releases[0].draft, false);
-    assert.deepEqual(bytes, read(`build/release/${release.jars[loader]}`));
-    return state.sent.push(loader);
+  state.send = async (item, target, bytes) => {
+    assert.equal(target, meta);
+    assert.equal(files.get(item.name), bytes);
+    assert.deepEqual(item.versions, resolve(item.minecraft, item.loader));
+    state.sent.push(item.name);
+    return 100 + state.sent.length;
   };
   return state;
 }
 
-test('rejects invalid versions, mismatched tags and blank notes', () => {
-  assert.throws(() => fixture('../invalid'));
-  assert.throws(() => fixture('1.0.1', 'refs/tags/v1.0.2'), /Tag must match/);
-  assert.throws(() => fixture('1.0.1', context.ref, '  '), /empty/);
+test('invalid versions, tags, branches and blank notes cannot publish', () => {
+  assert.throws(() => fixture('1.0.2/../'));
+  assert.throws(() => fixture('1.0.2', 'refs/tags/v1.0.3'));
+  assert.throws(() => fixture('1.0.2', 'refs/heads/main'));
+  assert.throws(() => fixture('1.0.2', undefined, ' '));
+  assert.equal(fixture('1.0.2', 'refs/tags/v1.0.2').tag, 'v1.0.2');
 });
 
-test('both playable JARs, both sources and the ZIP are required and hashed', () => {
-  assert.equal(files.size, 5);
-  for (const name of files.keys()) {
-    assert.throws(() => artifacts(meta, p => p.endsWith(name) ? Buffer.alloc(0) : read(p)), /Empty/);
-    const changed = artifacts(meta, p => p.endsWith(name) ? read('changed') : read(p));
-    assert.notEqual(changed.checksum, artifacts(meta, read).checksum);
-  }
+test('all player hashes must match and every archive must be present', () => {
+  assert.equal(verify(meta, { verified }, read).size, 10);
+  assert.equal(Object.keys(verified).length, 4);
+  assert.throws(() => verify(meta, { verified: {} }, read));
+  assert.throws(() => verify(meta, { verified }, p => Buffer.from(p + 'x')));
+  assert.throws(() => artifacts(meta, p => p.endsWith('-sources.jar') ? Buffer.alloc(0) : read(p)));
+  assert.throws(() => artifacts(meta, p => p.endsWith('.zip') ? Buffer.alloc(0) : read(p)));
 });
 
 test('latest follows numeric stable versions', () => {
-  assert(!isLatest(fixture('1.0.9'), [{ tag_name: 'v1.0.10' }]));
-  assert(isLatest(fixture('1.0.10'), [{ tag_name: 'v1.0.9' }, { tag_name: 'v2.0.0', draft: true }]));
-  assert(!isLatest(fixture('2.0.0-beta.1'), []));
+  assert(isLatest(meta, [{ tag_name: 'v1.0.1' }]));
+  assert(!isLatest(meta, [{ tag_name: 'v1.0.10' }]));
+  assert(!isLatest(fixture('1.1.0-beta.1'), []));
 });
 
-test('refuses stale builds and unrelated branches before release writes', async () => {
+test('stale tag or missing game version stops before any writes', async () => {
   const repo = repository();
-  repo.head = 'newer';
-  await assert.rejects(publish(meta, files, context, repo.api, repo.send), /Outdated/);
-  await assert.rejects(publish(meta, files, { ...context, ref: 'refs/heads/topic' }, repo.api, repo.send), /default branch/);
-  assert.deepEqual(repo.releases, []);
+  repo.head = 'other';
+  await assert.rejects(publish(meta, files, 'tested', resolve, repo.api, repo.send), /tag commit/);
+  const missing = await versionResolver(async () => []);
+  await assert.rejects(publish(meta, files, 'tested', missing, repo.api, repo.send), /resolve/);
+  assert.equal(repo.releases.length, 0);
 });
 
-test('same version refreshes only its GitHub tag and assets, preserving CurseForge IDs', async () => {
+test('retry resumes the draft, never replaces assets or reuploads accepted files', async () => {
   const repo = repository();
-  await publish(meta, files, context, repo.api, repo.send);
-  repo.head = 'next';
-  await publish(meta, files, { ...context, sha: 'next' }, repo.api, repo.send);
-  assert.deepEqual(repo.tags, { 'refs/tags/v1.0.0': 'old', 'refs/tags/v1.0.1': 'next' });
-  assert.equal(repo.releases.length, 1);
-  assert.deepEqual(repo.releases[0].assets.map(a => a.name), [...files.keys()]);
-  assert.deepEqual(repo.sent, ['Fabric', 'NeoForge']);
-});
-
-test('manual 1.0.0 files are never sent a second time', async () => {
-  const repo = repository();
-  const first = fixture('1.0.0');
-  await publish(first, artifacts(first, read).files, context, repo.api, repo.send);
-  assert.deepEqual(repo.sent, []);
-});
-
-test('a tag build can publish and resume a partial CurseForge release', async () => {
-  const repo = repository();
-  const tagged = { ...context, ref: 'refs/tags/v1.0.1' };
-  repo.tags[tagged.ref] = tagged.sha;
-  await assert.rejects(publish(meta, files, tagged, repo.api, async (...args) => {
-    if (args[0] === 'NeoForge') throw new Error('interrupted');
-    return repo.send(...args);
+  const run = (send = repo.send) => publish(meta, files, 'tested', resolve, repo.api, send);
+  await assert.rejects(run((item, ...args) => {
+    if (item.minecraft === '26.4') throw Error('interrupted');
+    return repo.send(item, ...args);
   }), /interrupted/);
-  await publish(meta, files, tagged, repo.api, repo.send);
-  assert.deepEqual(repo.sent, ['Fabric', 'NeoForge']);
+  assert(repo.releases[0].draft);
+  assert.equal(repo.sent.length, 2);
+  await run();
+  await run();
+  assert.equal(repo.releases[0].draft, false);
+  assert.equal(repo.assets.length, 10);
+  assert.deepEqual(repo.sent, Object.keys(verified));
+  assert.match(repo.releases[0].body, /files\/104/);
+  repo.releases[0].body = 'No receipts';
+  await assert.rejects(run(), /upload record/);
 });
 
 test('a failed asset digest leaves a draft and no CurseForge uploads', async () => {
   const repo = repository();
   const api = (method, path, data) => Buffer.isBuffer(data) ? { digest: 'wrong' } : repo.api(method, path, data);
-  await assert.rejects(publish(meta, files, context, api, repo.send), /fabric/);
+  await assert.rejects(publish(meta, files, 'tested', resolve, api, repo.send), /fabric/);
   assert(repo.releases[0].draft);
   assert.deepEqual(repo.sent, []);
 });
@@ -144,17 +128,18 @@ test('CurseForge multipart requests use the right client loader and dependencies
         { id: 31, name: 'Server', gameVersionTypeID: 3 },
       ]);
       assert.equal(url, 'https://minecraft.curseforge.com/api/projects/1857979/upload-file');
-      assert.equal(options.body.get('file').name, meta.jars[loader]);
+      assert.equal(options.body.get('file').name, meta.builds[0].jars[loader]);
       const info = JSON.parse(options.body.get('metadata'));
       assert.deepEqual(info.gameVersions, [10, loader === 'Fabric' ? 20 : 21, 30]);
       assert.deepEqual(info.relations, loader === 'Fabric'
         ? { projects: [{ slug: 'fabric-api', type: 'requiredDependency' }] } : undefined);
       assert.equal(info.changelog, meta.notes);
+      assert.equal(info.releaseType, 'release');
       return Response.json({ id: 123 });
     });
-    assert.equal(await upload(loader, meta, files.get(meta.jars[loader])), 123);
+    assert.equal(await upload({ loader, minecraft: '1.21.1', name: meta.builds[0].jars[loader], versions: (await versionResolver())('1.21.1', loader) }, meta, files.get(meta.builds[0].jars[loader])), 123);
     mock.mock.restore();
   }
   t.mock.method(globalThis, 'fetch', async () => new Response('Bad metadata for example', { status: 400 }));
-  await assert.rejects(upload('NeoForge', meta, files.get(meta.jars.NeoForge)), /HTTP 400: Bad metadata for \[redacted\]/);
+  await assert.rejects(versionResolver(), /HTTP 400: Bad metadata for \[redacted\]/);
 });
