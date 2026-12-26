@@ -29,7 +29,7 @@ export function metadata(ref, read = readText) {
       [loader, `${id}-${loader.toLowerCase()}-${minecraft}-${version}.jar`]));
     return { minecraft, jars, zip: `${id}-${minecraft}-${version}.zip` };
   });
-  return { version, tag, notes, builds, title: `${props.mod_name} ${version}`,
+  return { version, tag, notes, builds, title: props.release_title || `${props.mod_name} ${version}`,
     manifest: `releases/${version}.json`, prerelease: version.includes('-') };
 }
 

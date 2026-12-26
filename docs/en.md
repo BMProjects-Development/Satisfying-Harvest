@@ -88,6 +88,9 @@ Decreased reduces particles. Shared budgets suppress excess effects on dense far
 
 ## Right-click harvesting
 
+On Fabric, optional Mod Menu opens the same settings as F8. Pack authors can
+[configure individual crops](custom-crops.md) and reload rules from this screen.
+
 A confirmed mature-to-young transition triggers the cut effect. Clicking alone
 never does and this mod does not harvest anything. Another mod must provide that
 mechanic, such as Harvest with Ease, RightClickHarvest or Actually Harvest.
@@ -116,7 +119,7 @@ without rebuilding chunks each frame; crossing section boundaries or changing th
 ownership settings can trigger a normal asynchronous terrain refresh. A very busy
 chunk rebuild may delay the start of an event animation.
 
-We tested Fabric and NeoForge with Sodium, Iris and Complementary Reimagined
+The 1.0.1 tests covered Fabric and NeoForge with Sodium, Iris and Complementary Reimagined
 on the High profile. Other packs and custom renderers may behave differently.
 If your shader pack already waves crops, set `matureCropSway=false` to avoid
 combining wind effects.

@@ -9,7 +9,9 @@ Client block updates remember the state preceding prediction. Only
 Single-block and section packets share this path. Initial chunk loads do not emit
 planting effects. Bone-meal hints correlate with growth within four client ticks
 in either order; a hint without growth does nothing. Upper-half interactions and
-events resolve the same root. Coalesced base updates own two-block events.
+events resolve the same root. The tracker keys delayed resets by the changed
+part. Each root selects one event per batch, preferring a reset, removal or
+growth over metadata. The base wins a tie.
 
 `CropTraits` caches class/property descriptors in concurrent maps, safe for chunk
 workers. `CropBlock` adapters use the actual overridden age methods and maximum;
@@ -29,7 +31,9 @@ second dynamic copy. Recycling removes ownership before moving a section.
 
 Optional Sodium mixins collect batches in `BuiltSectionInfo.Builder.build` and
 publish them from `RenderSection.setInfo` with the installed mesh. There is no
-compile-time Sodium dependency. These hooks target the Sodium 0.6 pipeline.
+compile-time Sodium dependency. Both the boolean and integer returns of
+`setInfo` are accepted. Model arguments must match the runtime mapping of
+the capture handler. The version gate excludes prereleases and unknown lines.
 The plugin checks the required classes and methods as a group. If the check
 fails, terrain stays with Sodium and dynamic geometry may be unavailable.
 
@@ -63,7 +67,7 @@ plant height to bound displacement on columns. Top and bottom vertices at a shar
 seam therefore use the same transform, including across section boundaries.
 Motion starts only when all parts have published dynamic ownership. A partial
 capture, section upload or capacity limit leaves the entire plant at rest.
-Separate base/top block types join when both are dynamic plants; explicit lower
+Separate base/top block types join through a known pair or a crop rule. Explicit lower
 halves always start a new root. Cocoa pods and solid fruits never join a column.
 Cocoa keeps event scaling but no wind bending. Melon and pumpkin fruits stay in
 terrain; attached and unattached stems receive motion and fragments.

@@ -65,8 +65,9 @@ public final class CropRenderer {
             this.position = position.immutable(); this.state = state; this.model = model;
         }
         Crop live(BlockState current, Function<BlockState, BakedModel> models) {
-            if (!CropTraits.dynamic(current)) return null;
+            // A tag reload may revoke eligibility before the replacement terrain is uploaded.
             if (current == state) return this;
+            if (!CropTraits.dynamic(current)) return null;
             if (replacement == null || replacement.state != current)
                 replacement = new Crop(position, current, models.apply(current));
             return replacement;
@@ -127,17 +128,25 @@ public final class CropRenderer {
                 //#endif
     }
     private static boolean custom(BakedModel model) {
+        if (model == null) return true;
         //#if 1.21.4
         //| return false; // Item renderers are separate from block state models.
         //#else
-        return model != null && model.isCustomRenderer();
+        return model.isCustomRenderer();
         //#endif
     }
     public static boolean capture(BlockState state, BlockPos position, BakedModel model) {
         Collector collector = BUILD.get();
-        if (collector == null || !collector.settings.enabled || collector.crops.size() >= collector.settings.limit
-                || !CropTraits.dynamic(state) || custom(model)) return false;
-        Settings s = collector.settings;
+        if (collector == null || !eligible(collector.settings, collector.crops.size(), state, position) || custom(model)) return false;
+        Crop crop = new Crop(position, state, model);
+        // A renderer-specific model may supply no vanilla quads or require extra model data.
+        // Keep terrain ownership unless we can actually draw it.
+        if (!drawable(crop)) return false;
+        collector.crops.add(crop);
+        return true;
+    }
+    static boolean eligible(Settings s, int count, BlockState state, BlockPos position) {
+        if (!s.enabled || count >= s.limit || !CropTraits.dynamic(state)) return false;
         if (Math.abs(SectionPos.blockToSectionCoord(position.getX()) - s.x) > 1
                 || Math.abs(SectionPos.blockToSectionCoord(position.getY()) - s.y) > 1
                 || Math.abs(SectionPos.blockToSectionCoord(position.getZ()) - s.z) > 1) return false;
@@ -145,9 +154,15 @@ public final class CropRenderer {
         double dy = position.getY() + 0.5 - (s.y * 16 + 8);
         double dz = position.getZ() + 0.5 - (s.z * 16 + 8);
         // The extra section margin prevents frequent ownership changes while walking.
-        if (dx * dx + dy * dy + dz * dz > (s.radius + 12) * (s.radius + 12)) return false;
-        collector.crops.add(new Crop(position, state, model));
-        return true;
+        return dx * dx + dy * dy + dz * dz <= (s.radius + 12) * (s.radius + 12);
+    }
+    private static boolean drawable(Crop crop) {
+        try {
+            return !crop.quads().isEmpty();
+        } catch (RuntimeException unsupported) {
+            crop.quads = List.of();
+            return false;
+        }
     }
     public static void publish(Object owner, BlockPos origin, Batch batch) {
         long key = SectionPos.asLong(origin);
@@ -174,6 +189,16 @@ public final class CropRenderer {
         }
         return true;
     }
+    public static void refresh() {
+        if (settings.world != null && settings.world == Minecraft.getInstance().level)
+            dirty(Minecraft.getInstance(), settings);
+    }
+    static boolean needsGeometry(HarvestConfig c) {
+        return c.enabled && (c.plantingAnimation && c.planting || c.growthAnimation && (c.growth || c.boneMeal)
+                || c.harvesting && (c.harvestAnimation || c.rightClickHarvestAnimation)
+                || c.windStrength > 0 && (c.matureCropSway
+                    || c.matureCropParticles && c.matureCropWindParticles && c.particleIntensity > 0));
+    }
     public static void tick(Minecraft minecraft) {
         if (minecraft.level == null || minecraft.player == null) return;
         HarvestConfig c = HarvestClient.config();
@@ -182,8 +207,7 @@ public final class CropRenderer {
         BlockPos pos = minecraft.player.blockPosition();
         Settings next = new Settings(minecraft.level, pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4,
                 c.animationDistance, c.performanceMode ? 64 : 128,
-                c.enabled && (c.plantingAnimation && c.planting || c.growthAnimation && (c.growth || c.boneMeal)
-                        || c.harvesting && c.rightClickHarvestAnimation || c.matureCropSway && c.windStrength > 0));
+                needsGeometry(c));
         Settings previous = settings;
         if (!next.equals(previous)) {
             settings = next;
@@ -230,7 +254,7 @@ public final class CropRenderer {
         Function<BlockState, BakedModel> models = minecraft.getBlockRenderer()::getBlockModel;
         //#endif
         for (Section section : SECTIONS.values()) {
-            if (!frustum.isVisible(section.bounds) || !level.hasChunkAt(BlockPos.containing(section.bounds.minX, section.bounds.minY, section.bounds.minZ))) continue;
+            if (!frustum.isVisible(section.bounds) || !level.hasChunkAt(section.batch.crops.getFirst().position)) continue;
             for (Crop crop : section.batch.crops) {
                 BlockPos pos = crop.position;
                 BlockState current = level.getBlockState(pos);
@@ -238,7 +262,7 @@ public final class CropRenderer {
                 // while a replacement mesh is pending; never resurrect the harvested model.
                 Crop drawn = crop.live(current, models);
                 if (drawn == null) continue;
-                if (custom(drawn.model)) continue;
+                if (custom(drawn.model) || !drawable(drawn)) continue;
                 if (drawn.structureTick != HarvestClient.clock()) {
                     drawn.root = PlantStructure.root(level, pos, current);
                     drawn.height = PlantStructure.height(level, drawn.root, current);
@@ -249,7 +273,8 @@ public final class CropRenderer {
                 }
                 BlockPos root = drawn.root;
                 BlockState baseState = root.equals(pos) ? current : level.getBlockState(root);
-                boolean nearby = drawn.complete && root.distToCenterSqr(eye) <= c.animationDistance * c.animationDistance;
+                boolean nearby = drawn.complete && CropTraits.dynamic(current)
+                        && root.distToCenterSqr(eye) <= c.animationDistance * c.animationDistance;
                 double wind = nearby && c.enabled && c.matureCropSway && CropTraits.sways(baseState)
                         ? AnimationMath.wind(time, root.getX(), root.getZ(), c.windStrength, c.windSpeed) : 0;
                 double scale = nearby ? PlantAnimations.scale(root.asLong(), HarvestClient.clock() + partialTick) : 1;

@@ -35,17 +35,16 @@ class AnimationCapacityTest {
 
     @Test void denseSectionsOnlyTransferBoundedKnownModels() {
         for (int count : new int[]{100, 500, 1152, 10000}) {
-            CropRenderer.beginBuild(new CropRenderer.Settings(new Object(), 0, 0, 0, 24, 128, true));
-            try {
-                for (int i = 0; i < count; i++) {
-                    // The collector only stores the model reference; these tests never render it.
-                    CropRenderer.capture(Blocks.WHEAT.defaultBlockState(), new BlockPos(i % 16, 0, (i / 16) % 16), null);
-                }
-                assertEquals(Math.min(count, 128), CropRenderer.batch().crops().size());
-            } finally { CropRenderer.endBuild(); }
+            var settings = new CropRenderer.Settings(new Object(), 0, 0, 0, 24, 128, true);
+            int accepted = 0;
+            for (int i = 0; i < count; i++)
+                if (CropRenderer.eligible(settings, accepted, Blocks.WHEAT.defaultBlockState(),
+                        new BlockPos(i % 16, 0, (i / 16) % 16))) accepted++;
+            assertEquals(Math.min(count, 128), accepted);
         }
         CropRenderer.beginBuild(new CropRenderer.Settings(new Object(), 0, 0, 0, 24, 128, true));
         try {
+            assertFalse(CropRenderer.capture(Blocks.WHEAT.defaultBlockState(), BlockPos.ZERO, null));
             assertFalse(CropRenderer.capture(Blocks.STONE.defaultBlockState(), BlockPos.ZERO, null));
             assertFalse(CropRenderer.capture(Blocks.WHEAT.defaultBlockState(), new BlockPos(1000, 0, 0), null));
             assertEquals(0, CropRenderer.batch().crops().size());

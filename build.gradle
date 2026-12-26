@@ -76,8 +76,15 @@ tasks.register('stageRelease', Sync) {
                     def mod = new JsonSlurper().parse(read('fabric.mod.json'))
                     assert mod.icon == icon && mod.environment == 'client' && mod.version == project.version
                     assert mod.depends.minecraft == mc && mod.depends['fabric-api']
+                    assert mod.depends.fabricloader == ">=" + fabric_loader_version && mod.depends.java == ">=" + target.java
+                    assert !mod.depends.modmenu && mod.entrypoints.modmenu == ['org.bmp.satisfying_harvest.HarvestModMenu']
+                    assert jar.getEntry('org/bmp/satisfying_harvest/HarvestModMenu.class')
+                    assert !jar.getEntry('com/terraformersmc/modmenu/api/ModMenuApi.class')
                 } else {
+                    assert !jar.getEntry('fabric.mod.json') && !jar.getEntry('org/bmp/satisfying_harvest/HarvestModMenu.class')
                     def toml = new String(read('META-INF/neoforge.mods.toml'), 'UTF-8')
+                    assert toml.contains('modId = "neoforge"') && toml.contains("versionRange = \"[${target.neo},)\"")
+                    assert toml.count('side = "CLIENT"') == 2 && toml.count('type = "required"') == 2
                     assert toml.contains("logoFile = \"${icon}\"") && toml.contains("version = \"${project.version}\"")
                     assert toml.contains("versionRange = \"[${mc}]\"") && toml.contains('side = "CLIENT"')
                 }

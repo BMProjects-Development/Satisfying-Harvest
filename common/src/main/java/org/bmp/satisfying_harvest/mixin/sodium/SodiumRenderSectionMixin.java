@@ -19,7 +19,7 @@ public abstract class SodiumRenderSectionMixin {
     @Shadow public abstract int getOriginY();
     @Shadow public abstract int getOriginZ();
     @Inject(method = "setInfo", at = @At("RETURN"))
-    private void satisfyingharvest$uploaded(@Coerce Object info, CallbackInfoReturnable<Boolean> ci) {
+    private void satisfyingharvest$uploaded(@Coerce Object info, CallbackInfoReturnable<?> ci) {
         CropRenderer.publish(this, new BlockPos(getOriginX(), getOriginY(), getOriginZ()),
                 info instanceof CropSectionData data ? data.satisfyingharvest$getCrops() : null);
     }

@@ -15,7 +15,7 @@ stay the same.
 
 ## Get started
 
-**1.0.2 is client-only** on Fabric and NeoForge. Each loader has a separate file for each release below.
+**1.1.0 is client-only** on Fabric and NeoForge. Each loader has a separate file for each release below.
 
 | Minecraft Java Edition | Java | Loaders |
 | --- | --- | --- |
@@ -30,12 +30,20 @@ releases have only beta builds of NeoForge. Fabric Loader 0.20.1 or later is req
 2. Put it in your client's `mods` folder. On Fabric, install
    [Fabric API](https://www.curseforge.com/minecraft/mc-mods/fabric-api) too.
    The server needs no installation.
-3. Press **F8** in game to toggle effects or adjust particle intensity.
+3. Press **F8** in game to toggle effects or adjust particle intensity. On Fabric,
+   you can also open the same screen from Mod Menu.
    For wind, range and performance settings, see the [configuration guide](docs/en.md#settings).
 
 Already using a right-click harvesting mod? Satisfying Harvest animates the
 young plant as it springs back after picking. The harvesting mechanic comes
 from the other mod. See [compatible plants and limitations](docs/harvesting-compatibility.md).
+
+## Farming Compatibility Update
+
+The [1.1 update](changelogs/1.1.0.md) restores animated plants with Sodium
+0.9.4 and handles harvests on multi-block crops. See the [test matrix](testing.md)
+for versions, scenarios and limits. Pack authors can [define crop rules](custom-crops.md)
+for unusual maturity thresholds, separate growth blocks and custom models.
 
 ## Build from source
 

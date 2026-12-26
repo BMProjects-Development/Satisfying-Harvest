@@ -60,6 +60,8 @@ class CropTraitsTest {
         assertFalse(CropTraits.isMature(upper));
         assertFalse(CropTraits.isPlant(Blocks.OAK_LEAVES.defaultBlockState()));
         assertFalse(CropTraits.isPlant(Blocks.FIRE.defaultBlockState()));
+        assertFalse(CropTraits.isPlant(Blocks.OAK_SAPLING.defaultBlockState()));
+        assertFalse(CropTraits.isPlant(Blocks.KELP.defaultBlockState()));
         assertFalse(CropTraits.harvested(Blocks.WHEAT.defaultBlockState(), Blocks.STONE.defaultBlockState()));
     }
 
@@ -88,7 +90,7 @@ class CropTraitsTest {
         assertTrue(CropTraits.isMature(ripe));
         assertTrue(CropTraits.grew(young, ripe));
         assertTrue(CropTraits.replanted(ripe, young));
-        assertTrue(CropTraits.replanted(young.setValue(EnumPlant.GROWTH, Stage.FLOWER), young));
+        assertFalse(CropTraits.replanted(young.setValue(EnumPlant.GROWTH, Stage.FLOWER), young));
         BerryPlant berries = fixture(BerryPlant::new);
         var empty = berries.defaultBlockState().setValue(BerryPlant.BERRIES, false);
         var full = empty.setValue(BerryPlant.BERRIES, true);
@@ -116,11 +118,12 @@ class CropTraitsTest {
         assertFalse(CropTraits.isPlant(ripe));
     }
 
-    @Test void cropStagesCanChangeBlockTypeAndExplicitAdaptersOverrideDiscovery() {
+    @Test void unrelatedBlocksAreNotStagesAndExplicitAdaptersOverrideDiscovery() {
         ModCrop first = fixture(ModCrop::new);
         ModCrop second = fixture(ModCrop::new);
-        assertTrue(CropTraits.replanted(first.getStateForAge(5), second.getStateForAge(0)));
-        assertTrue(CropTraits.grew(first.getStateForAge(0), second.getStateForAge(5)));
+        assertFalse(CropTraits.replanted(first.getStateForAge(5), second.getStateForAge(0)));
+        assertFalse(CropTraits.grew(first.getStateForAge(0), second.getStateForAge(5)));
+        assertTrue(CropTraits.grew(Blocks.TORCHFLOWER_CROP.defaultBlockState(), Blocks.TORCHFLOWER.defaultBlockState()));
         CropTraits.register(first, new CropTraits.Adapter() {
             public boolean mature(BlockState state) { return false; }
         });

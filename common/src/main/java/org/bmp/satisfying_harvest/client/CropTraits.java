@@ -4,6 +4,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.AttachedStemBlock;
@@ -61,10 +62,12 @@ public final class CropTraits {
     private static Adapter adapter(BlockState state) {
         Adapter explicit = ADAPTERS.get(state.getBlock());
         if (explicit != null) return explicit;
+        var rule = CropRules.get(state.getBlock());
+        if (rule != null) return rule.adapter();
         Adapter discovered = DISCOVERED.computeIfAbsent(state.getBlock(), CropTraits::discover).orElse(null);
         // Tags can change on connection or data reload; never cache a tag-based decision.
         if (discovered != null) return discovered;
-        if (state.is(CROPS) || state.is(FRUITS) || state.is(STEMS) ||
+        if (state.is(CROPS) || state.is(STATIC_CROPS) || state.is(FRUITS) || state.is(STEMS) ||
                 //#if 26.1
                 //| state.tags()
                 //#else
@@ -72,14 +75,17 @@ public final class CropTraits {
                 //#endif
                 .anyMatch(tag -> {
             String path = tag.location().getPath();
-            return path.equals("crops") || path.startsWith("crops/");
+            return switch (tag.location().getNamespace()) {
+                case "minecraft", "c", "fabric", "forge", "neoforge" -> path.equals("crops") || path.startsWith("crops/");
+                default -> false;
+            };
         })) return TAGGED.computeIfAbsent(state.getBlock(), block -> inferred(block, growthProperty(state), true));
         return null;
     }
     private static Optional<Adapter> discover(Block block) {
         BlockState state = block.defaultBlockState();
         Property<?> growth = growthProperty(state);
-        if (block instanceof CropBlock crop) {
+        if (block instanceof CropBlock crop && !(growth instanceof net.minecraft.world.level.block.state.properties.BooleanProperty)) {
             // Subclasses may use their own property and an earlier harvest age.
             BlockState first = crop.getStateForAge(0);
             BlockState next = crop.getStateForAge(1);
@@ -105,7 +111,10 @@ public final class CropTraits {
         //#endif
                 || block instanceof CocoaBlock || block instanceof GrowingPlantBlock
                 || block instanceof SugarCaneBlock || block instanceof CactusBlock || block instanceof BambooStalkBlock
-                || block instanceof BonemealableBlock && !state.canOcclude();
+                || block instanceof BonemealableBlock && !state.canOcclude() && !state.hasBlockEntity()
+                        && growth instanceof IntegerProperty && growth.getPossibleValues().size() >= 3;
+        if (block instanceof net.minecraft.world.level.block.SaplingBlock
+                || block instanceof GrowingPlantBlock && growth instanceof IntegerProperty) return Optional.empty();
         // Column age is a growth timer, not the visible or harvestable stage.
         if (block instanceof SugarCaneBlock || block instanceof CactusBlock || block instanceof BambooStalkBlock)
             return Optional.of(inferred(block, null, true));
@@ -116,7 +125,7 @@ public final class CropTraits {
             return Optional.of(inferred(block, growth, plant));
         return Optional.empty();
     }
-    private static Property<?> growthProperty(BlockState state) {
+    static Property<?> growthProperty(BlockState state) {
         return GROWTH.computeIfAbsent(state.getBlock(), block -> {
             for (String name : new String[]{"berries", "ripe", "mature", "harvestable", "fruit", "fruits",
                     "age", "growth", "growth_stage", "growthstage", "maturity", "ripeness", "stage"}) {
@@ -129,24 +138,31 @@ public final class CropTraits {
         }).orElse(null);
     }
     private static Adapter inferred(Block block, Property<?> growth, boolean dynamic) {
+        return inferred(block, growth, dynamic, true, Integer.MAX_VALUE, Integer.MIN_VALUE);
+    }
+    static Adapter inferred(Block block, Property<?> growth, boolean dynamic, boolean wind, int threshold, int reset) {
         int maximum = growth == null ? 0 : growth.getPossibleValues().stream().mapToInt(CropTraits::rankValue).max().orElse(0);
         return new Adapter() {
             public boolean mature(BlockState s) {
+                if (threshold != Integer.MAX_VALUE) return rank(s, growth) >= threshold;
                 if (block instanceof SweetBerryBushBlock) return s.getValue(SweetBerryBushBlock.AGE) >= 2;
                 if (growth == null) return true;
                 return rank(s, growth) == maximum;
             }
             public IntegerProperty age() { return growth instanceof IntegerProperty p ? p : null; }
             public boolean dynamic() { return dynamic; }
-            public boolean sway() { return dynamic && !(block instanceof CocoaBlock); }
+            public boolean sway() { return wind && dynamic && !(block instanceof CocoaBlock); }
             public boolean grew(BlockState a, BlockState b) { return growth != null && rank(b, growth) > rank(a, growth); }
-            public boolean reset(BlockState a, BlockState b) { return growth != null && rank(b, growth) < rank(a, growth); }
+            public boolean reset(BlockState a, BlockState b) {
+                return growth != null && rank(b, growth) < rank(a, growth)
+                        && (reset == Integer.MIN_VALUE || rank(b, growth) == reset);
+            }
         };
     }
     private static <T extends Comparable<T>> int rank(BlockState state, Property<T> property) {
         return rankValue(state.getValue(property));
     }
-    private static int rankValue(Comparable<?> value) {
+    static int rankValue(Comparable<?> value) {
         if (value instanceof Integer number) return number;
         if (value instanceof Boolean ready) return ready ? 1 : 0;
         if (value instanceof Enum<?> stage) return stage.ordinal();
@@ -192,20 +208,34 @@ public final class CropTraits {
         return adapter != null && adapter.mature(state);
     }
     public static boolean isMature(BlockState state) { return !isUpperHalf(state) && maturePart(state); }
+    private static boolean named(BlockState state, String path) {
+        var key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        return key != null && key.getNamespace().equals("farmersdelight") && key.getPath().equals(path);
+    }
+    static boolean linked(BlockState lower, BlockState upper) {
+        var rule = CropRules.get(upper.getBlock());
+        if (rule != null && rule.base() != null) return lower.is(rule.base());
+        return lower.is(upper.getBlock()) || named(lower, "rice") && named(upper, "rice_panicles")
+                || named(lower, "tomatoes") && named(upper, "tomatoes_on_rope");
+    }
     public static boolean grew(BlockState before, BlockState after) {
         if (before.is(Blocks.TORCHFLOWER_CROP) && after.is(Blocks.TORCHFLOWER)) return true;
         Adapter adapter = adapter(after);
-        return adapter != null && !isUpperHalf(after) && (before.is(after.getBlock()) ? adapter.grew(before, after)
-                : isPlant(before) && !isMature(before) && isMature(after) && !isFruit(after) && !isStem(after));
+        if (before.is(after.getBlock())) return adapter != null && adapter.grew(before, after);
+        var rule = CropRules.get(before.getBlock());
+        return rule != null && rule.growTo() == after.getBlock()
+                || named(before, "budding_tomatoes") && named(after, "tomatoes");
     }
     public static boolean harvested(BlockState before, BlockState after) {
         Adapter adapter = adapter(before);
-        if (adapter == null || isUpperHalf(before)) return false;
-        // A confirmed stage decrease also covers crops harvestable before their
-        // final stage. Removal still requires maturity to avoid young-break debris.
-        if (before.is(after.getBlock())) return adapter.reset(before, after);
-        return isMature(before) && (after.isAir() || (before.is(Blocks.TORCHFLOWER) && after.is(Blocks.TORCHFLOWER_CROP))
-                || isPlant(after) && !isMature(after) && !isFruit(before) && !isStem(before));
+        if (adapter == null || !adapter.mature(before)) return false;
+        var rule = CropRules.get(before.getBlock());
+        if (rule != null && !rule.harvest()) return false;
+        // The vegetative base is not the harvestable panicle or fruiting vine.
+        if (rule == null && (named(before, "rice") || named(before, "budding_tomatoes"))) return false;
+        if (before.is(after.getBlock())) return !adapter.mature(after) && adapter.reset(before, after);
+        return after.isAir() || rule != null && rule.replantTo() == after.getBlock()
+                || before.is(Blocks.TORCHFLOWER) && after.is(Blocks.TORCHFLOWER_CROP);
     }
     public static boolean replanted(BlockState mature, BlockState after) { return !after.isAir() && harvested(mature, after); }
 }

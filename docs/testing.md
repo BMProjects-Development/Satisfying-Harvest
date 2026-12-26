@@ -2,6 +2,43 @@
 
 See [build instructions](../README.md#build-from-source) and [the release process](releasing.md).
 
+## 1.1 development checks
+
+The client probe is a separate test mod. It loads a disposable field on the
+integrated server, changes wheat on the server thread, signals bone meal,
+observes particle bursts and animation scale, counts published crops and draw
+calls, captures a frame and checks settings persistence. The F8 test dispatches
+the default key mapping. The menu test calls Mod Menu's own config factory and
+checks the exact parent after closing. These checks do not exercise physical
+keyboard events or every UI button.
+
+| Minecraft | Loader | Installed builds | Observed scope |
+| --- | --- | --- | --- |
+| 1.21.1 | Fabric, NeoForge | Sodium 0.6.13 | Field, draw calls, wheat effects and settings |
+| 1.21.1 | Fabric, NeoForge | Iris 1.8.8 Fabric, 1.8.12 NeoForge with Sodium 0.6.13 | Field scenario with shaders disabled |
+| 26.4 | Fabric, NeoForge | Sodium 0.9.4 | Dynamic field and wheat effects. Sodium warns about NeoForge's terrain shader override. |
+| 1.21.1 | Fabric | Mod Menu 11.0.5 | Settings factory and parent return |
+| 26.4 | Fabric | Mod Menu 22.0.0-rc.3 | Settings factory and parent return |
+| 1.21.1 | Fabric, NeoForge | RightClickHarvest 4.7.2 | Real use on ripe wheat, age 7 to 0 and one reset burst |
+| 1.21.1 | Fabric, NeoForge | Farmer's Delight Refabricated 3.3.6 Fabric, Farmer's Delight 1.3.4 NeoForge | Rice base and panicle, server-driven growth, top-only reset, budding tomato to vine |
+| 1.21.1 | Fabric, NeoForge | Farm & Charm 1.1.31, Vinery 1.5.7 | Loaded registry states for barley, corn and red grapes |
+| 1.21.1 | NeoForge | Expanded Delight 0.1.4, Mystical Agriculture 8.0.30, Pam's HarvestCraft 2 Crops 1.0.0 | Loaded registry states for asparagus, inferium and agave |
+| 1.21.1 | Fabric | Croptopia 4.2.4 | Loaded registry states for asparagus |
+
+Registry checks query actual blocks in a running client for growth, maturity
+reset, dynamic eligibility and wind. They do not prove harvesting or model
+rendering for those blocks. A separate 33 × 32 wheat reset exercised 1,056
+server block changes on each loader. The controller sampled 733 managed models
+in the surrounding sections. The section, animation and particle limits remain
+in force. This test is not a frame-time benchmark.
+
+### Code inspection only
+
+Create 6.0.10 on NeoForge 1.21.1 has a mechanical harvester path using
+`CropBlock.getStateForAge` and a world update. Ordinary confirmed resets fit
+the detection model. Moving contraptions and custom harvesters need gameplay
+checks. A successful launch with a mod does not verify all its content.
+
 ## In-game acceptance checklist
 
 Run on both loaders, then with the intended supported Sodium/Iris versions:

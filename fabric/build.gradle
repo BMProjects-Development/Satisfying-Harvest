@@ -3,12 +3,22 @@ plugins {
 }
 apply plugin: modern ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
 
+repositories {
+    maven {
+        url = 'https://maven.terraformersmc.com/releases/'
+        content { includeModule 'com.terraformersmc', 'modmenu' }
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${mc}"
     if (!modern) mappings loom.officialMojangMappings()
     def mods = modern ? 'implementation' : 'modImplementation'
     add(mods, "net.fabricmc:fabric-loader:${fabric_loader_version}")
     add(mods, "net.fabricmc.fabric-api:fabric-api:${target.api}")
+    add(modern ? 'compileOnly' : 'modCompileOnly', "com.terraformersmc:modmenu:${target.modmenu}") {
+        transitive = false
+    }
     testImplementation platform('org.junit:junit-bom:5.13.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

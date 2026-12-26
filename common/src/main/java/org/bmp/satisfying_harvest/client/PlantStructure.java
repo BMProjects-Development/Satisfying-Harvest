@@ -16,7 +16,9 @@ public final class PlantStructure {
 
     public static boolean hasAttachedStem(BlockGetter level, BlockPos fruit) {
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            BlockState stem = level.getBlockState(fruit.relative(direction));
+            BlockPos adjacent = fruit.relative(direction);
+            if (level instanceof net.minecraft.world.level.Level world && !world.hasChunkAt(adjacent)) continue;
+            BlockState stem = level.getBlockState(adjacent);
             if (CropTraits.isStem(stem) && stem.hasProperty(AttachedStemBlock.FACING)
                     && stem.getValue(AttachedStemBlock.FACING) == direction.getOpposite()) return true;
         }
@@ -72,8 +74,6 @@ public final class PlantStructure {
                 || CropTraits.isFruit(lower) || CropTraits.isFruit(upper)
                 || lower.getBlock() instanceof CocoaBlock || upper.getBlock() instanceof CocoaBlock) return false;
         if (upper.getBlock().getStateDefinition().getProperty("half") != null && !CropTraits.isUpperHalf(upper)) return false;
-        // Adjacent non-solid plant parts can belong to one crop even when the mod
-        // uses separate base/top blocks. A declared lower half always starts anew.
-        return lower.is(upper.getBlock()) || CropTraits.dynamic(lower) && CropTraits.dynamic(upper);
+        return CropTraits.linked(lower, upper);
     }
 }

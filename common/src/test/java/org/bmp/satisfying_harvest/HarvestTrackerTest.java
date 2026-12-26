@@ -42,12 +42,25 @@ class HarvestTrackerTest {
         assertNull(tracker.change(POS, young(), air(), 22));
         assertNull(tracker.change(POS, young(), mature(), 22));
     }
-    @Test void confirmedEarlierStageResetWorksForPartlyRipeCropsAndSuppressesEchoes() {
+    @Test void immatureRollbackIsNotAHarvest() {
         HarvestTracker tracker = new HarvestTracker();
         var partlyRipe = ((CropBlock) Blocks.WHEAT).getStateForAge(5);
-        assertEquals(EffectType.RIGHT_CLICK_HARVEST, tracker.change(POS, partlyRipe, young(), 1).type());
-        assertNull(tracker.change(POS, partlyRipe, young(), 2).type());
+        assertNull(tracker.change(POS, partlyRipe, young(), 1));
+        assertNull(tracker.change(POS, partlyRipe, young(), 2));
         assertNull(tracker.change(POS.above(), partlyRipe, air(), 2));
+    }
+    @Test void canopyResetRetainsItsOwnPositionAndRegrowthRearmsHarvest() {
+        HarvestTracker tracker = new HarvestTracker();
+        tracker.use(POS, mature(), 0);
+        assertNull(tracker.change(POS.above(), POS, mature(), air(), 1, 2).type());
+        assertNull(tracker.change(POS, young(), mature(), 2));
+        var cut = tracker.change(POS.above(), POS.above(), air(), young(), 3, 1);
+        assertEquals(POS, cut.root());
+        assertEquals(POS.above(), cut.pos());
+        assertEquals(2, cut.height());
+        assertEquals(EffectType.RIGHT_CLICK_HARVEST, cut.type());
+        assertNull(tracker.change(POS.above(), POS, young(), mature(), 4, 2));
+        assertEquals(EffectType.RIGHT_CLICK_HARVEST, tracker.change(POS.above(), POS, mature(), young(), 5, 2).type());
     }
     @Test void confirmedResetWorksWithoutClientModOrLocalClickAndDeduplicatesEchoes() {
         HarvestTracker tracker = new HarvestTracker();

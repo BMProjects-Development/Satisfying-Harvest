@@ -73,15 +73,15 @@ class PlantStructureTest {
         assertEquals(base, PlantStructure.particleOrigin(scene, base, Blocks.WHEAT.defaultBlockState(), -1));
     }
 
-    @Test void distinctDynamicBlockPartsShareRootButWallPodsAndFruitsStaySeparate() {
+    @Test void unrelatedCropsWallPodsAndFruitsStaySeparate() {
         Scene scene = new Scene();
         BlockPos base = new BlockPos(2, 20, 2);
         var lower = Blocks.WHEAT.defaultBlockState();
         var upper = Blocks.BEETROOTS.defaultBlockState();
         scene.states.put(base, lower);
         scene.states.put(base.above(), upper);
-        assertEquals(base, PlantStructure.root(scene, base.above(), upper));
-        assertEquals(2, PlantStructure.height(scene, base, lower));
+        assertEquals(base.above(), PlantStructure.root(scene, base.above(), upper));
+        assertEquals(1, PlantStructure.height(scene, base, lower));
         scene.states.put(base.above(), Blocks.MELON.defaultBlockState());
         assertEquals(base.above(), PlantStructure.root(scene, base.above(), Blocks.MELON.defaultBlockState()));
         var cocoa = Blocks.COCOA.defaultBlockState();
